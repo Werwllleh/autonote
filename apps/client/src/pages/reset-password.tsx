@@ -100,7 +100,7 @@ export function ResetPasswordPage() {
 
         <header className="relative z-10 w-full max-w-5xl mx-auto flex items-center justify-between py-2">
           <Link to="/" className="group flex items-center gap-3 transition-opacity hover:opacity-80">
-            <BrandLogo className="h-9 w-9 rounded-xl shadow-sm" />
+            <BrandLogo className="h-9 w-9 shadow-sm" />
             <span className="font-extrabold tracking-tight text-slate-950 text-sm">AUTONOTES</span>
           </Link>
         </header>
@@ -164,7 +164,7 @@ export function ResetPasswordPage() {
 
         <header className="relative z-10 w-full max-w-5xl mx-auto flex items-center justify-between py-2">
           <Link to="/" className="group flex items-center gap-3 transition-opacity hover:opacity-80">
-            <BrandLogo className="h-9 w-9 rounded-xl shadow-sm" />
+            <BrandLogo className="h-9 w-9 shadow-sm" />
             <span className="font-extrabold tracking-tight text-slate-950 text-sm">AUTONOTES</span>
           </Link>
         </header>
@@ -218,7 +218,7 @@ export function ResetPasswordPage() {
       {/* Top Header Bar */}
       <header className="relative z-10 w-full max-w-5xl mx-auto flex items-center justify-between py-2">
         <Link to="/" className="group flex items-center gap-3 transition-opacity hover:opacity-80">
-          <BrandLogo className="h-9 w-9 rounded-xl shadow-sm" />
+          <BrandLogo className="h-9 w-9 shadow-sm" />
           <div className="flex flex-col">
             <span className="font-extrabold tracking-tight text-slate-950 text-sm">AUTONOTES</span>
             <span className="text-[10px] font-mono uppercase tracking-widest text-slate-500 font-semibold">

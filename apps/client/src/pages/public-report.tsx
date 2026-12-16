@@ -355,7 +355,7 @@ export function PublicReportPage() {
         <div className="mx-auto max-w-3xl px-4 py-4">
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <a href="https://auto-notes.ru" className="flex items-center gap-2 font-semibold text-foreground hover:opacity-80 transition-opacity">
-              <BrandLogo className="h-6 w-6 rounded-lg" />
+              <BrandLogo className="h-6 w-6" />
               AutoNotes
             </a>
             <span>&middot;</span>

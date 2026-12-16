@@ -144,9 +144,9 @@ export function PwaInstallPrompt() {
               <div className="flex items-center gap-3.5 pr-6">
                 <div className="relative shrink-0">
                   <img
-                    src="/icons/icon-192.png"
+                    src="/icons/icon-192.png?v=3"
                     alt="AutoNotes"
-                    className="h-12 w-12 rounded-2xl border border-slate-200 shadow-sm object-cover"
+                    className="h-12 w-12 rounded-[22%] shadow-sm object-cover"
                   />
                   <div className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500 text-white shadow-2xs">
                     <Download className="h-2.5 w-2.5" />

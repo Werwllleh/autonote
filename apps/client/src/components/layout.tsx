@@ -38,7 +38,7 @@ export function Layout() {
             to="/dashboard"
             className="flex items-center gap-2.5 min-w-0 transition-opacity hover:opacity-85"
           >
-            <BrandLogo className="h-8 w-8 rounded-xl" />
+            <BrandLogo className="h-8 w-8" />
             <div className="flex items-center gap-2 min-w-0">
               <span className="font-extrabold tracking-tight text-slate-950 dark:text-white text-sm truncate">
                 AUTONOTES

@@ -108,7 +108,7 @@ export function PdfReportDialog({
             {/* Header */}
             <div className="flex items-start justify-between border-b-2 border-zinc-900 pb-4">
               <div className="flex items-center gap-3">
-                <BrandLogo className="h-10 w-10 rounded-xl" />
+                <BrandLogo className="h-10 w-10" />
                 <div>
                   <h1 className="text-xl font-bold tracking-tight text-zinc-900">AutoNotes</h1>
                   <p className="text-xs text-zinc-600 font-medium uppercase tracking-wider">

@@ -1,10 +1,11 @@
-const CACHE_NAME = 'autonotes-v1';
+const CACHE_NAME = 'autonotes-v3';
 const PRECACHE_URLS = [
   '/',
-  '/favicon.svg',
-  '/manifest.json',
-  '/icons/icon-192.png',
-  '/icons/icon-512.png',
+  '/logo.svg?v=3',
+  '/favicon.svg?v=3',
+  '/manifest.json?v=3',
+  '/icons/icon-192.png?v=3',
+  '/icons/icon-512.png?v=3',
   '/avatars/ivanych.webp'
 ];
 
