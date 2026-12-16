@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom"
 import { useAuthStore } from "@/lib/auth-store"
 import { ArrowLeft, ArrowRight, Mail } from "lucide-react"
 import { authApi } from "@/api/auth"
+import { BrandLogo } from "@/components/brand-logo"
 
 export function LoginPage() {
   const [email, setEmail] = useState("")
@@ -63,9 +64,7 @@ export function LoginPage() {
           to="/"
           className="group flex items-center gap-3 transition-opacity hover:opacity-80"
         >
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-950 text-white font-black text-xs shadow-sm">
-            AN
-          </div>
+          <BrandLogo className="h-9 w-9 rounded-xl shadow-sm" />
           <div className="flex flex-col">
             <span className="font-extrabold tracking-tight text-slate-950 text-sm">AUTONOTES</span>
             <span className="text-[10px] font-mono uppercase tracking-widest text-slate-500 font-semibold">

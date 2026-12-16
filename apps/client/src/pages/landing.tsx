@@ -18,6 +18,7 @@ import {
 } from "lucide-react"
 import { useAuthStore } from "@/lib/auth-store"
 import { ThemeToggle } from "@/components/theme-toggle"
+import { BrandLogo } from "@/components/brand-logo"
 
 const isStandalone =
   typeof window !== "undefined" &&
@@ -410,9 +411,7 @@ export function LandingPage() {
             
             {/* Left: Branding */}
             <a href="/" className="flex items-center gap-2.5 font-bold tracking-tight text-slate-900 dark:text-white group">
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-950 text-xs font-mono font-black group-hover:bg-slate-800 dark:group-hover:bg-slate-100 transition-colors shadow-sm">
-                AN
-              </span>
+              <BrandLogo className="h-8 w-8 rounded-xl shadow-sm" />
               <span className="text-sm font-extrabold uppercase tracking-wider text-slate-900 dark:text-white">AutoNotes</span>
               <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 px-2.5 py-0.5 text-[11px] font-mono text-emerald-700 dark:text-emerald-400 font-semibold">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
@@ -1381,9 +1380,7 @@ export function LandingPage() {
             {/* Col 1: Brand & Clean Description */}
             <div className="space-y-4 md:col-span-2">
               <div className="flex items-center gap-2.5 font-bold tracking-tight text-slate-950 dark:text-white text-base">
-                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-950 font-mono text-xs">
-                  AN
-                </span>
+                <BrandLogo className="h-7 w-7 rounded-lg" />
                 <span>AutoNotes</span>
               </div>
               <p className="text-slate-500 dark:text-slate-400 text-xs leading-relaxed max-w-md">

@@ -149,6 +149,17 @@ describe('PdfService', () => {
     expect(serialized).toContain('NGK 1578');
     expect(serialized).not.toContain('Цена');
     expect(serialized).not.toContain('₽');
+    expect(serialized).not.toContain('Пробег');
+    expect(serialized).not.toContain('СТС');
+    expect(serialized).not.toContain('Владелец');
+    expect(serialized).not.toContain('Лист комплектации');
     expect(serialized).not.toContain('Гараж, полка 2');
+    const doc = capturedDocs[0] as {
+      footer: (p: number, c: number) => unknown;
+    };
+    const footerStr = JSON.stringify(doc.footer(1, 1));
+    expect(footerStr).toContain('data:image/png;base64,');
+    expect(footerStr).toContain('AutoNotes');
+    expect(footerStr).not.toContain('без цен');
   });
 });

@@ -1,5 +1,6 @@
 import { useState, useRef, type ReactNode } from "react"
-import { Printer, Car, CheckCircle2 } from "lucide-react"
+import { Printer, CheckCircle2 } from "lucide-react"
+import { BrandLogo } from "@/components/brand-logo"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -107,9 +108,7 @@ export function PdfReportDialog({
             {/* Header */}
             <div className="flex items-start justify-between border-b-2 border-zinc-900 pb-4">
               <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-zinc-900 text-white font-bold">
-                  <Car className="h-5 w-5" />
-                </div>
+                <BrandLogo className="h-10 w-10 rounded-xl" />
                 <div>
                   <h1 className="text-xl font-bold tracking-tight text-zinc-900">AutoNotes</h1>
                   <p className="text-xs text-zinc-600 font-medium uppercase tracking-wider">

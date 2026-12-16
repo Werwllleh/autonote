@@ -36,6 +36,7 @@ import {
 } from "lucide-react"
 import type { PublicReport, PublicReportExpense } from "@/api/reports"
 import { reportsApi } from "@/api/reports"
+import { BrandLogo } from "@/components/brand-logo"
 
 function formatAmount(amount: number) {
   return amount.toLocaleString("ru-RU", {
@@ -353,8 +354,8 @@ export function PublicReportPage() {
       <div className="border-b bg-background/80 backdrop-blur-xl">
         <div className="mx-auto max-w-3xl px-4 py-4">
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <a href="https://auto-notes.ru" className="flex items-center gap-2 font-medium text-foreground hover:opacity-80 transition-opacity">
-              <Car className="h-4 w-4" />
+            <a href="https://auto-notes.ru" className="flex items-center gap-2 font-semibold text-foreground hover:opacity-80 transition-opacity">
+              <BrandLogo className="h-6 w-6 rounded-lg" />
               AutoNotes
             </a>
             <span>&middot;</span>

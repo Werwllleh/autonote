@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react"
 import { Link } from "react-router-dom"
 import { ArrowLeft, ArrowRight, CheckCircle2 } from "lucide-react"
 import { authApi } from "@/api/auth"
+import { BrandLogo } from "@/components/brand-logo"
 
 export function RegisterPage() {
   const [name, setName] = useState("")
@@ -43,9 +44,7 @@ export function RegisterPage() {
 
         <header className="relative z-10 w-full max-w-5xl mx-auto flex items-center justify-between py-2">
           <Link to="/" className="group flex items-center gap-3 transition-opacity hover:opacity-80">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-950 text-white font-black text-xs shadow-sm">
-              AN
-            </div>
+            <BrandLogo className="h-9 w-9 rounded-xl shadow-sm" />
             <span className="font-extrabold tracking-tight text-slate-950 text-sm">AUTONOTES</span>
           </Link>
         </header>
@@ -99,9 +98,7 @@ export function RegisterPage() {
           to="/"
           className="group flex items-center gap-3 transition-opacity hover:opacity-80"
         >
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-950 text-white font-black text-xs shadow-sm">
-            AN
-          </div>
+          <BrandLogo className="h-9 w-9 rounded-xl shadow-sm" />
           <div className="flex flex-col">
             <span className="font-extrabold tracking-tight text-slate-950 text-sm">AUTONOTES</span>
             <span className="text-[10px] font-mono uppercase tracking-widest text-slate-500 font-semibold">

@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { existsSync } from 'fs';
+import { existsSync, readFileSync } from 'fs';
 import { join, resolve } from 'path';
+import * as QRCode from 'qrcode';
+import sharp from 'sharp';
 import type {
   Content,
   ContentTable,
@@ -113,24 +115,38 @@ function normalizeParts(raw: unknown): PdfExpensePart[] {
 @Injectable()
 export class PdfService {
   private readonly fontsDir: string;
+  private readonly logoPath: string | null;
+  private readonly siteUrl: string;
   private pdfmakeInstance: PdfMakeInstance | null = null;
+  private cachedLogoDataUrl: string | null = null;
+  private cachedQrDataUrl: string | null = null;
 
   constructor() {
-    const candidates = [
+    this.siteUrl = process.env.PUBLIC_SITE_URL || 'https://auto-notes.ru';
+
+    const fontCandidates = [
       resolve(__dirname, '../../assets/fonts'),
       resolve(__dirname, '../../../assets/fonts'),
       resolve(process.cwd(), 'assets/fonts'),
       resolve(process.cwd(), 'apps/server/assets/fonts'),
     ];
-    const found = candidates.find((dir) =>
+    const foundFonts = fontCandidates.find((dir) =>
       existsSync(join(dir, 'DejaVuSans.ttf')),
     );
-    if (!found) {
+    if (!foundFonts) {
       throw new Error(
-        `PDF fonts directory not found. Checked: ${candidates.join(', ')}`,
+        `PDF fonts directory not found. Checked: ${fontCandidates.join(', ')}`,
       );
     }
-    this.fontsDir = found;
+    this.fontsDir = foundFonts;
+
+    const brandCandidates = [
+      resolve(__dirname, '../../assets/brand/logo-badge.png'),
+      resolve(__dirname, '../../../assets/brand/logo-badge.png'),
+      resolve(process.cwd(), 'assets/brand/logo-badge.png'),
+      resolve(process.cwd(), 'apps/server/assets/brand/logo-badge.png'),
+    ];
+    this.logoPath = brandCandidates.find((p) => existsSync(p)) ?? null;
   }
 
   private getPdfMake(): PdfMakeInstance {
@@ -160,38 +176,148 @@ export class PdfService {
     return this.pdfmakeInstance;
   }
 
-  private buildVehicleBlock(
+  private getLogoDataUrl(): string | null {
+    if (this.cachedLogoDataUrl) return this.cachedLogoDataUrl;
+    if (!this.logoPath) return null;
+    const raw = readFileSync(this.logoPath);
+    this.cachedLogoDataUrl = `data:image/png;base64,${raw.toString('base64')}`;
+    return this.cachedLogoDataUrl;
+  }
+
+  private async getBrandQrDataUrl(): Promise<string> {
+    if (this.cachedQrDataUrl) return this.cachedQrDataUrl;
+
+    const qrSize = 320;
+    const qrBuffer = await QRCode.toBuffer(this.siteUrl, {
+      errorCorrectionLevel: 'H',
+      type: 'png',
+      margin: 1,
+      width: qrSize,
+      color: {
+        dark: '#0F172A',
+        light: '#FFFFFF',
+      },
+    });
+
+    if (!this.logoPath) {
+      this.cachedQrDataUrl = `data:image/png;base64,${qrBuffer.toString('base64')}`;
+      return this.cachedQrDataUrl;
+    }
+
+    const badgeOuter = 82;
+    const logoSize = 68;
+    const cushionSvg = Buffer.from(
+      `<svg width="${badgeOuter}" height="${badgeOuter}" viewBox="0 0 ${badgeOuter} ${badgeOuter}" xmlns="http://www.w3.org/2000/svg">
+        <rect x="0" y="0" width="${badgeOuter}" height="${badgeOuter}" rx="18" fill="#FFFFFF"/>
+      </svg>`,
+    );
+    const resizedLogo = await sharp(this.logoPath)
+      .resize(logoSize, logoSize)
+      .png()
+      .toBuffer();
+
+    const composited = await sharp(qrBuffer)
+      .composite([
+        { input: cushionSvg, gravity: 'center' },
+        { input: resizedLogo, gravity: 'center' },
+      ])
+      .png()
+      .toBuffer();
+
+    this.cachedQrDataUrl = `data:image/png;base64,${composited.toString('base64')}`;
+    return this.cachedQrDataUrl;
+  }
+
+  private buildHeader(docTitle: string, docSubtitle: string): Content[] {
+    const logoDataUrl = this.getLogoDataUrl();
+    const brandBlock: Content = logoDataUrl
+      ? {
+          columns: [
+            { image: logoDataUrl, width: 22, height: 22 },
+            {
+              text: 'AUTONOTES',
+              style: 'brand',
+              margin: [7, 2, 0, 0],
+            },
+          ],
+          columnGap: 0,
+        }
+      : { text: 'AUTONOTES', style: 'brand' };
+
+    return [
+      {
+        columns: [
+          { width: 'auto', stack: [brandBlock] },
+          {
+            width: '*',
+            stack: [
+              { text: docTitle, style: 'docTitle' },
+              {
+                text: docSubtitle,
+                style: 'docSub',
+                margin: [0, 2, 0, 0],
+              },
+            ],
+          },
+        ],
+        margin: [0, 0, 0, 10],
+      },
+      {
+        canvas: [
+          {
+            type: 'line',
+            x1: 0,
+            y1: 0,
+            x2: 515,
+            y2: 0,
+            lineWidth: 1.5,
+            lineColor: '#0F172A',
+          },
+        ],
+        margin: [0, 0, 0, 12],
+      },
+    ];
+  }
+
+  private buildCompactVehicleBlock(
     vehicle: PdfVehicleInfo,
-    owner: PdfOwnerInfo,
-    overrideMileage?: number | null,
+    options: { includeMileage?: boolean; overrideMileage?: number | null } = {},
   ): Content {
-    const mileage = overrideMileage ?? vehicle.mileage;
-    const rows: TableCell[][] = [
+    const pairs: [string, string, boolean][] = [
       [
-        { text: 'Автомобиль', style: 'metaLabel' },
-        {
-          text: `${vehicle.brand} ${vehicle.model} (${vehicle.year} г.)`,
-          style: 'metaValue',
-        },
-        { text: 'Пробег', style: 'metaLabel' },
-        { text: formatKm(mileage), style: 'metaValueMono' },
-      ],
-      [
-        { text: 'VIN', style: 'metaLabel' },
-        { text: vehicle.vin || '—', style: 'metaValueMono' },
-        { text: 'Госномер', style: 'metaLabel' },
-        {
-          text: vehicle.licensePlate ? vehicle.licensePlate.toUpperCase() : '—',
-          style: 'metaValueMono',
-        },
-      ],
-      [
-        { text: 'СТС / ПТС', style: 'metaLabel' },
-        { text: vehicle.registrationNumber || '—', style: 'metaValueMono' },
-        { text: 'Владелец', style: 'metaLabel' },
-        { text: owner.name || owner.email, style: 'metaValue' },
+        'Автомобиль',
+        `${vehicle.brand} ${vehicle.model} (${vehicle.year} г.)`,
+        false,
       ],
     ];
+
+    if (options.includeMileage) {
+      const km = options.overrideMileage ?? vehicle.mileage;
+      if (km > 0) {
+        pairs.push(['Пробег', formatKm(km), true]);
+      }
+    }
+    if (vehicle.vin) {
+      pairs.push(['VIN', vehicle.vin, true]);
+    }
+    if (vehicle.licensePlate) {
+      pairs.push(['Госномер', vehicle.licensePlate.toUpperCase(), true]);
+    }
+
+    const rows: TableCell[][] = [];
+    for (let i = 0; i < pairs.length; i += 2) {
+      const left = pairs[i];
+      const right = pairs[i + 1];
+      rows.push([
+        { text: left[0], style: 'metaLabel' },
+        { text: left[1], style: left[2] ? 'metaValueMono' : 'metaValue' },
+        { text: right ? right[0] : '', style: 'metaLabel' },
+        {
+          text: right ? right[1] : '',
+          style: right && right[2] ? 'metaValueMono' : 'metaValue',
+        },
+      ]);
+    }
 
     return {
       margin: [0, 0, 0, 14],
@@ -219,10 +345,37 @@ export class PdfService {
     };
   }
 
+  private buildFooter(qrDataUrl: string): TDocumentDefinitions['footer'] {
+    return (currentPage: number, pageCount: number) => ({
+      margin: [40, 0, 40, 18],
+      stack: [
+        ...(currentPage === pageCount
+          ? [
+              {
+                image: qrDataUrl,
+                width: 66,
+                height: 66,
+                margin: [0, 0, 0, 6] as [number, number, number, number],
+              },
+            ]
+          : []),
+        {
+          columns: [
+            { text: 'AutoNotes', style: 'footerText' },
+            {
+              text: `Стр. ${currentPage} из ${pageCount}`,
+              style: 'footerText',
+              alignment: 'right',
+            },
+          ],
+        },
+      ],
+    });
+  }
+
   private getBaseStyles(): TDocumentDefinitions['styles'] {
     return {
       brand: { fontSize: 15, bold: true, color: '#0F172A' },
-      brandSub: { fontSize: 8, color: '#64748B' },
       docTitle: {
         fontSize: 13,
         bold: true,
@@ -285,53 +438,19 @@ export class PdfService {
     const partsSum = parts.reduce((sum, p) => sum + p.quantity * p.price, 0);
     const laborCost = expense.laborCost ?? 0;
     const orderNum = makeOrderNumber(expense.date, expense.id);
+    const qrDataUrl = await this.getBrandQrDataUrl();
 
     const content: Content[] = [
-      // Document Header
-      {
-        columns: [
-          {
-            stack: [
-              { text: 'AUTONOTES', style: 'brand' },
-              {
-                text: 'Цифровой бортовой журнал автомобиля',
-                style: 'brandSub',
-                margin: [0, 2, 0, 0],
-              },
-            ],
-          },
-          {
-            stack: [
-              { text: `ЗАКАЗ-НАРЯД ${orderNum}`, style: 'docTitle' },
-              {
-                text: `от ${formatDateRu(expense.date)} • Категория: ${expense.category.name}`,
-                style: 'docSub',
-                margin: [0, 2, 0, 0],
-              },
-            ],
-          },
-        ],
-        margin: [0, 0, 0, 10],
-      },
-      {
-        canvas: [
-          {
-            type: 'line',
-            x1: 0,
-            y1: 0,
-            x2: 515,
-            y2: 0,
-            lineWidth: 1.5,
-            lineColor: '#0F172A',
-          },
-        ],
-        margin: [0, 0, 0, 12],
-      },
-
-      this.buildVehicleBlock(vehicle, owner, expense.mileage),
+      ...this.buildHeader(
+        `ЗАКАЗ-НАРЯД ${orderNum}`,
+        `Дата: ${formatDateRu(expense.date)} • ${expense.category.name}`,
+      ),
+      this.buildCompactVehicleBlock(vehicle, {
+        includeMileage: true,
+        overrideMileage: expense.mileage,
+      }),
     ];
 
-    // Service metadata strip (STO / Service interval)
     if (expense.serviceName || expense.serviceInterval) {
       const infoRows: TableCell[][] = [];
       if (expense.serviceName) {
@@ -358,18 +477,18 @@ export class PdfService {
     const workTitle =
       expense.description?.trim() ||
       (expense.serviceInterval
-        ? `Регламентное обслуживание: ${expense.serviceInterval.name}`
-        : `Работы по категории «${expense.category.name}»`);
+        ? expense.serviceInterval.name
+        : expense.category.name);
 
     const worksHeader: TableCell[] = hidePrices
       ? [
           { text: '№', style: 'th', alignment: 'center' },
-          { text: 'Наименование работ / описание', style: 'th' },
+          { text: 'Наименование работ', style: 'th' },
           { text: 'Исполнитель', style: 'th' },
         ]
       : [
           { text: '№', style: 'th', alignment: 'center' },
-          { text: 'Наименование работ / описание', style: 'th' },
+          { text: 'Наименование работ', style: 'th' },
           { text: 'Исполнитель', style: 'th' },
           { text: 'Стоимость', style: 'th', alignment: 'right' },
         ];
@@ -405,11 +524,8 @@ export class PdfService {
     });
 
     // Section 2: Parts and materials
-    content.push({
-      text: '2. ЗАПЧАСТИ И РАСХОДНЫЕ МАТЕРИАЛЫ',
-      style: 'sectionTitle',
-    });
     if (parts.length > 0) {
+      content.push({ text: '2. ЗАПЧАСТИ И МАТЕРИАЛЫ', style: 'sectionTitle' });
       const partsHeader: TableCell[] = hidePrices
         ? [
             { text: '№', style: 'th', alignment: 'center' },
@@ -465,12 +581,6 @@ export class PdfService {
         },
         layout: this.tableLayout(),
       });
-    } else {
-      content.push({
-        text: 'Запчасти и расходные материалы не указаны.',
-        style: 'tdMuted',
-        margin: [0, 0, 0, 12],
-      });
     }
 
     // Totals Box
@@ -478,23 +588,23 @@ export class PdfService {
       const summaryRows: TableCell[][] = [];
       if (partsSum > 0) {
         summaryRows.push([
-          { text: 'Итого запчасти и материалы:', style: 'tdMuted' },
+          { text: 'Запчасти и материалы:', style: 'tdMuted' },
           { text: formatRub(partsSum), style: 'tdMono', alignment: 'right' },
         ]);
       }
       if (laborCost > 0) {
         summaryRows.push([
-          { text: 'Итого выполненные работы:', style: 'tdMuted' },
+          { text: 'Работы:', style: 'tdMuted' },
           { text: formatRub(laborCost), style: 'tdMono', alignment: 'right' },
         ]);
       }
       summaryRows.push([
-        { text: 'ВСЕГО ПО ЗАКАЗ-НАРЯДУ:', style: 'totalLabel' },
+        { text: 'ИТОГО:', style: 'totalLabel' },
         { text: formatRub(expense.amount), style: 'totalAmount' },
       ]);
 
       content.push({
-        margin: [220, 4, 0, 20],
+        margin: [240, 4, 0, 16],
         table: {
           widths: ['*', 95],
           body: summaryRows,
@@ -516,16 +626,16 @@ export class PdfService {
 
     // Signatures block
     content.push({
-      margin: [0, 18, 0, 0],
+      margin: [0, 14, 0, 0],
       columns: [
         {
           width: '*',
           stack: [
-            { text: 'Исполнитель / Мастер-приёмщик:', style: 'metaLabel' },
+            { text: 'Исполнитель:', style: 'metaLabel' },
             {
               text: expense.serviceName || ' ',
               style: 'tdMuted',
-              margin: [0, 2, 0, 16],
+              margin: [0, 2, 0, 14],
             },
             {
               canvas: [
@@ -533,28 +643,23 @@ export class PdfService {
                   type: 'line',
                   x1: 0,
                   y1: 0,
-                  x2: 210,
+                  x2: 200,
                   y2: 0,
                   lineWidth: 0.6,
                   lineColor: '#94A3B8',
                 },
               ],
-            },
-            {
-              text: 'подпись / расшифровка',
-              style: 'footerText',
-              margin: [0, 2, 0, 0],
             },
           ],
         },
         {
           width: '*',
           stack: [
-            { text: 'Заказчик / Владелец автомобиля:', style: 'metaLabel' },
+            { text: 'Заказчик:', style: 'metaLabel' },
             {
               text: owner.name || owner.email,
               style: 'tdMuted',
-              margin: [0, 2, 0, 16],
+              margin: [0, 2, 0, 14],
             },
             {
               canvas: [
@@ -562,17 +667,12 @@ export class PdfService {
                   type: 'line',
                   x1: 0,
                   y1: 0,
-                  x2: 210,
+                  x2: 200,
                   y2: 0,
                   lineWidth: 0.6,
                   lineColor: '#94A3B8',
                 },
               ],
-            },
-            {
-              text: 'подпись / расшифровка',
-              style: 'footerText',
-              margin: [0, 2, 0, 0],
             },
           ],
         },
@@ -581,24 +681,11 @@ export class PdfService {
 
     const docDefinition: TDocumentDefinitions = {
       pageSize: 'A4',
-      pageMargins: [40, 36, 40, 42],
+      pageMargins: [40, 36, 40, 106],
       defaultStyle: { font: 'DejaVuSans', fontSize: 9 },
       styles: this.getBaseStyles(),
       content,
-      footer: (currentPage, pageCount) => ({
-        margin: [40, 8, 40, 0],
-        columns: [
-          {
-            text: `AutoNotes • Документ сформирован ${formatDateRu(new Date())}`,
-            style: 'footerText',
-          },
-          {
-            text: `Стр. ${currentPage} из ${pageCount}`,
-            style: 'footerText',
-            alignment: 'right',
-          },
-        ],
-      }),
+      footer: this.buildFooter(qrDataUrl),
     };
 
     return this.getPdfMake().createPdf(docDefinition).getBuffer();
@@ -606,7 +693,7 @@ export class PdfService {
 
   async generateMaintenanceSummaryPdf(
     vehicle: PdfVehicleInfo,
-    owner: PdfOwnerInfo,
+    _owner: PdfOwnerInfo,
     expenses: PdfWorkOrderExpense[],
     options: { title?: string; hidePrices?: boolean } = {},
   ): Promise<Buffer> {
@@ -614,6 +701,7 @@ export class PdfService {
     const sorted = [...expenses].sort(
       (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
     );
+    const qrDataUrl = await this.getBrandQrDataUrl();
 
     const totalAmount = sorted.reduce((s, e) => s + e.amount, 0);
     const totalParts = sorted.reduce(
@@ -625,49 +713,11 @@ export class PdfService {
     const totalLabor = sorted.reduce((s, e) => s + (e.laborCost ?? 0), 0);
 
     const content: Content[] = [
-      {
-        columns: [
-          {
-            stack: [
-              { text: 'AUTONOTES', style: 'brand' },
-              {
-                text: 'Сервисная книжка и заказ-наряды',
-                style: 'brandSub',
-                margin: [0, 2, 0, 0],
-              },
-            ],
-          },
-          {
-            stack: [
-              {
-                text: options.title || 'СВОДНЫЙ ЗАКАЗ-НАРЯД ПО ТО',
-                style: 'docTitle',
-              },
-              {
-                text: `Дата формирования: ${formatDateRu(new Date())} • Записей: ${sorted.length}`,
-                style: 'docSub',
-                margin: [0, 2, 0, 0],
-              },
-            ],
-          },
-        ],
-        margin: [0, 0, 0, 10],
-      },
-      {
-        canvas: [
-          {
-            type: 'line',
-            x1: 0,
-            y1: 0,
-            x2: 515,
-            y2: 0,
-            lineWidth: 1.5,
-            lineColor: '#0F172A',
-          },
-        ],
-        margin: [0, 0, 0, 12],
-      },
-      this.buildVehicleBlock(vehicle, owner),
+      ...this.buildHeader(
+        options.title || 'СВОДНЫЙ ЗАКАЗ-НАРЯД ПО ТО',
+        `Дата: ${formatDateRu(new Date())} • Записей: ${sorted.length}`,
+      ),
+      this.buildCompactVehicleBlock(vehicle, { includeMileage: true }),
     ];
 
     if (!hidePrices) {
@@ -677,10 +727,10 @@ export class PdfService {
           widths: ['*', '*', '*', '*'],
           body: [
             [
-              { text: 'ВИЗИТОВ ТО', style: 'metaLabel' },
+              { text: 'ВИЗИТОВ', style: 'metaLabel' },
               { text: 'ЗАПЧАСТИ', style: 'metaLabel' },
               { text: 'РАБОТЫ', style: 'metaLabel' },
-              { text: 'ОБЩАЯ СУММА', style: 'metaLabel' },
+              { text: 'ИТОГО', style: 'metaLabel' },
             ],
             [
               { text: String(sorted.length), style: 'metaValueMono' },
@@ -740,10 +790,9 @@ export class PdfService {
       const subInfo: string[] = [];
       if (exp.serviceInterval)
         subInfo.push(`Регламент: ${exp.serviceInterval.name}`);
-      if (exp.serviceName)
-        subInfo.push(`СТО / Исполнитель: ${exp.serviceName}`);
+      if (exp.serviceName) subInfo.push(`СТО: ${exp.serviceName}`);
       if (!hidePrices && exp.laborCost && exp.laborCost > 0) {
-        subInfo.push(`Стоимость работ: ${formatRub(exp.laborCost)}`);
+        subInfo.push(`Работы: ${formatRub(exp.laborCost)}`);
       }
       if (subInfo.length > 0) {
         visitStack.push({
@@ -763,12 +812,12 @@ export class PdfService {
       if (parts.length > 0) {
         const header: TableCell[] = hidePrices
           ? [
-              { text: 'Запчасть / материал', style: 'th' },
+              { text: 'Запчасть', style: 'th' },
               { text: 'Артикул', style: 'th' },
               { text: 'Кол-во', style: 'th', alignment: 'center' },
             ]
           : [
-              { text: 'Запчасть / материал', style: 'th' },
+              { text: 'Запчасть', style: 'th' },
               { text: 'Артикул', style: 'th' },
               { text: 'Кол-во', style: 'th', alignment: 'center' },
               { text: 'Цена', style: 'th', alignment: 'right' },
@@ -827,24 +876,11 @@ export class PdfService {
 
     const docDefinition: TDocumentDefinitions = {
       pageSize: 'A4',
-      pageMargins: [40, 36, 40, 42],
+      pageMargins: [40, 36, 40, 106],
       defaultStyle: { font: 'DejaVuSans', fontSize: 9 },
       styles: this.getBaseStyles(),
       content,
-      footer: (currentPage, pageCount) => ({
-        margin: [40, 8, 40, 0],
-        columns: [
-          {
-            text: `AutoNotes • Сервисная история ${vehicle.brand} ${vehicle.model}`,
-            style: 'footerText',
-          },
-          {
-            text: `Стр. ${currentPage} из ${pageCount}`,
-            style: 'footerText',
-            alignment: 'right',
-          },
-        ],
-      }),
+      footer: this.buildFooter(qrDataUrl),
     };
 
     return this.getPdfMake().createPdf(docDefinition).getBuffer();
@@ -852,12 +888,13 @@ export class PdfService {
 
   async generatePartsListPdf(
     vehicle: PdfVehicleInfo,
-    owner: PdfOwnerInfo,
+    _owner: PdfOwnerInfo,
     items: PdfPartExportItem[],
     options: { includeLocation?: boolean } = {},
   ): Promise<Buffer> {
     const includeLocation = Boolean(options.includeLocation);
     const totalQuantity = items.reduce((sum, item) => sum + item.quantity, 0);
+    const qrDataUrl = await this.getBrandQrDataUrl();
 
     const header: TableCell[] = includeLocation
       ? [
@@ -900,48 +937,13 @@ export class PdfService {
     );
 
     const content: Content[] = [
+      ...this.buildHeader(
+        'СПИСОК ЗАПЧАСТЕЙ',
+        `Дата: ${formatDateRu(new Date())} • Позиций: ${items.length} (${totalQuantity} шт.)`,
+      ),
+      this.buildCompactVehicleBlock(vehicle, { includeMileage: false }),
       {
-        columns: [
-          {
-            stack: [
-              { text: 'AUTONOTES', style: 'brand' },
-              {
-                text: 'Лист комплектации запчастей',
-                style: 'brandSub',
-                margin: [0, 2, 0, 0],
-              },
-            ],
-          },
-          {
-            stack: [
-              { text: 'СПИСОК ЗАПЧАСТЕЙ', style: 'docTitle' },
-              {
-                text: `Дата: ${formatDateRu(new Date())} • Позиций: ${items.length} (${totalQuantity} шт.)`,
-                style: 'docSub',
-                margin: [0, 2, 0, 0],
-              },
-            ],
-          },
-        ],
-        margin: [0, 0, 0, 10],
-      },
-      {
-        canvas: [
-          {
-            type: 'line',
-            x1: 0,
-            y1: 0,
-            x2: 515,
-            y2: 0,
-            lineWidth: 1.5,
-            lineColor: '#0F172A',
-          },
-        ],
         margin: [0, 0, 0, 12],
-      },
-      this.buildVehicleBlock(vehicle, owner),
-      {
-        margin: [0, 0, 0, 14],
         table: {
           headerRows: 1,
           widths: includeLocation
@@ -955,30 +957,16 @@ export class PdfService {
         text: `Итого: ${items.length} поз. • Общее количество: ${totalQuantity} шт.`,
         style: 'metaValue',
         alignment: 'right',
-        margin: [0, 0, 0, 18],
       },
     ];
 
     const docDefinition: TDocumentDefinitions = {
       pageSize: 'A4',
-      pageMargins: [40, 36, 40, 42],
+      pageMargins: [40, 36, 40, 106],
       defaultStyle: { font: 'DejaVuSans', fontSize: 9 },
       styles: this.getBaseStyles(),
       content,
-      footer: (currentPage, pageCount) => ({
-        margin: [40, 8, 40, 0],
-        columns: [
-          {
-            text: `AutoNotes • Список запчастей (без цен) • ${vehicle.brand} ${vehicle.model}`,
-            style: 'footerText',
-          },
-          {
-            text: `Стр. ${currentPage} из ${pageCount}`,
-            style: 'footerText',
-            alignment: 'right',
-          },
-        ],
-      }),
+      footer: this.buildFooter(qrDataUrl),
     };
 
     return this.getPdfMake().createPdf(docDefinition).getBuffer();

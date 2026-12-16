@@ -1,6 +1,7 @@
 import { Outlet, useNavigate, Link, useLocation } from "react-router-dom"
 import { useMe, useLogout } from "@/hooks/use-auth"
 import { ThemeToggle } from "@/components/theme-toggle"
+import { BrandLogo } from "@/components/brand-logo"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -37,9 +38,7 @@ export function Layout() {
             to="/dashboard"
             className="flex items-center gap-2.5 min-w-0 transition-opacity hover:opacity-85"
           >
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-slate-950 dark:bg-white text-white dark:text-slate-950 font-black text-xs shadow-2xs">
-              AN
-            </div>
+            <BrandLogo className="h-8 w-8 rounded-xl" />
             <div className="flex items-center gap-2 min-w-0">
               <span className="font-extrabold tracking-tight text-slate-950 dark:text-white text-sm truncate">
                 AUTONOTES
