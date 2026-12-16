@@ -58,7 +58,9 @@ export function PdfReportDialog({
 
   // Calculate category breakdowns
   const totalAmount = stats?.total ?? expenses.reduce((s, e) => s + e.amount, 0)
-  const categoryTotals: Record<string, number> = stats?.byCategory ?? {}
+  const categoryTotals: Record<string, number> = stats?.byCategory
+    ? { ...stats.byCategory }
+    : {}
   if (Object.keys(categoryTotals).length === 0) {
     for (const e of expenses) {
       categoryTotals[e.category.name] = (categoryTotals[e.category.name] || 0) + e.amount
@@ -80,25 +82,27 @@ export function PdfReportDialog({
         )}
       </DialogTrigger>
 
-      <DialogContent className="max-w-4xl max-h-[90vh] flex flex-col p-0 overflow-hidden">
+      <DialogContent className="max-w-4xl max-h-[90dvh] flex flex-col p-0 overflow-hidden gap-0">
         {/* Modal Controls Bar (hidden during print) */}
-        <div className="flex items-center justify-between px-6 py-3 border-b bg-muted/40 shrink-0 no-print">
-          <div>
-            <h3 className="font-semibold text-sm">Предпросмотр отчёта для печати / PDF</h3>
-            <p className="text-xs text-muted-foreground">
-              Форматированный документ для распечатки или сохранения в PDF при продаже авто
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pl-4 pr-14 sm:pl-6 sm:pr-16 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-900 shrink-0 no-print">
+          <div className="min-w-0">
+            <h3 className="font-bold text-sm text-slate-950 dark:text-white">
+              Полный сервисный отчёт (печать / PDF)
+            </h3>
+            <p className="text-xs text-slate-500">
+              Сводка всех расходов и регламента для продажи автомобиля
             </p>
           </div>
-          <div className="flex items-center gap-2">
-            <Button size="sm" onClick={handlePrint} className="gap-1.5">
+          <div className="flex items-center gap-2 shrink-0">
+            <Button size="sm" onClick={handlePrint} className="w-full sm:w-auto gap-1.5">
               <Printer className="h-4 w-4" />
-              <span>Сохранить в PDF / Распечатать</span>
+              <span>Печать / Сохранить PDF</span>
             </Button>
           </div>
         </div>
 
         {/* Printable Report Content */}
-        <div className="flex-1 overflow-y-auto p-6 sm:p-8 bg-white text-zinc-950 font-sans print:p-0 print:overflow-visible">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-8 bg-white text-zinc-950 font-sans print:p-0 print:overflow-visible">
           <div ref={reportRef} className="space-y-6 max-w-3xl mx-auto printable-document">
             {/* Header */}
             <div className="flex items-start justify-between border-b-2 border-zinc-900 pb-4">
@@ -263,7 +267,8 @@ export function PdfReportDialog({
               <h3 className="text-sm font-bold uppercase tracking-wider text-zinc-800 mb-2.5">
                 Журнал обслуживания и расходов ({sortedExpenses.length})
               </h3>
-              <div className="rounded-lg border border-zinc-200 overflow-hidden text-xs">
+              <div className="rounded-lg border border-zinc-200 overflow-x-auto text-xs">
+                <div className="min-w-[560px]">
                 <div className="grid grid-cols-12 bg-zinc-100 font-semibold text-zinc-700 py-2 px-3">
                   <span className="col-span-2">Дата</span>
                   <span className="col-span-3">Категория</span>
@@ -304,6 +309,7 @@ export function PdfReportDialog({
                 <div className="grid grid-cols-12 bg-zinc-50 font-bold text-zinc-900 py-2.5 px-3 border-t-2 border-zinc-300">
                   <span className="col-span-7">ИТОГО ПО ВСЕМ ЗАПИСЯМ</span>
                   <span className="col-span-5 text-right">{formatAmount(totalAmount)}</span>
+                </div>
                 </div>
               </div>
             </div>

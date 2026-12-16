@@ -5,6 +5,7 @@ import { useParts } from "@/hooks/use-parts"
 import { useServiceIntervals } from "@/hooks/use-service-intervals"
 import { useQueryClient } from "@tanstack/react-query"
 import { expensesApi, type Expense } from "@/api/expenses"
+import { isServiceCategoryLike } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -65,6 +66,7 @@ export function ExpenseDialog({
   // Maintenance
   const [parts, setParts] = useState<PartRow[]>([])
   const [laborCost, setLaborCost] = useState("")
+  const [serviceName, setServiceName] = useState("")
   // Insurance
   const [dateFrom, setDateFrom] = useState("")
   const [dateTo, setDateTo] = useState("")
@@ -102,6 +104,7 @@ export function ExpenseDialog({
     setBonuses("")
     setParts([])
     setLaborCost("")
+    setServiceName("")
     setStockItems([])
     setDateFrom("")
     setDateTo("")
@@ -133,6 +136,7 @@ export function ExpenseDialog({
             : [],
         )
         setLaborCost(expense.laborCost ? String(expense.laborCost) : "")
+        setServiceName(expense.serviceName || "")
         setDateFrom(expense.dateFrom?.slice(0, 10) || "")
         setDateTo(expense.dateTo?.slice(0, 10) || "")
       } else {
@@ -167,12 +171,7 @@ export function ExpenseDialog({
   )
   const isFuel = selectedCategory?.slug === "fuel"
   const isInsurance = selectedCategory?.slug === "insurance"
-  const isServiceCategory = Boolean(
-    selectedCategory && (
-      ["maintenance", "repair", "service", "шиномонтаж"].includes(selectedCategory.slug.toLowerCase()) ||
-      /сервис|ремонт|шин|масл|то|тюнинг|установк/i.test(selectedCategory.name)
-    )
-  )
+  const isServiceCategory = isServiceCategoryLike(selectedCategory)
 
   // Fuel calculations
   const fuelTotal = useMemo(() => {
@@ -305,6 +304,7 @@ export function ExpenseDialog({
           bonuses: isFuel && bonuses ? parseFloat(bonuses) : null,
           parts: isServiceCategory && allParts.length > 0 ? allParts : null,
           laborCost: isServiceCategory && laborCostNum > 0 ? laborCostNum : null,
+          serviceName: isServiceCategory ? serviceName.trim() || null : null,
           stockParts: isServiceCategory && stockItems.length > 0 ? stockItems : undefined,
           dateFrom: isInsurance && dateFrom ? dateFrom : null,
           dateTo: isInsurance && dateTo ? dateTo : null,
@@ -325,6 +325,7 @@ export function ExpenseDialog({
           ...(isServiceCategory && {
             ...(allParts.length > 0 && { parts: allParts }),
             ...(laborCostNum > 0 && { laborCost: laborCostNum }),
+            ...(serviceName.trim() && { serviceName: serviceName.trim() }),
             ...(stockItems.length > 0 && { stockParts: stockItems }),
           }),
           ...(isInsurance && {
@@ -705,6 +706,17 @@ export function ExpenseDialog({
                     value={laborCost}
                     onChange={(e) => setLaborCost(e.target.value)}
                     placeholder="0"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label>Название СТО / Исполнитель</Label>
+                    <span className="text-[11px] text-slate-400">Необязательно</span>
+                  </div>
+                  <Input
+                    value={serviceName}
+                    onChange={(e) => setServiceName(e.target.value)}
+                    placeholder="Например: СТО АвтоМастер или Своими руками"
                   />
                 </div>
                 {maintenanceTotal > 0 && (

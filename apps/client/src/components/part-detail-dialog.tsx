@@ -50,7 +50,7 @@ export function PartDetailDialog({ part, children }: PartDetailDialogProps) {
       >
         {children}
       </div>
-      <DialogContent className="sm:max-w-sm max-sm:!top-auto max-sm:!bottom-0 max-sm:!translate-y-0 max-sm:!translate-x-[-50%] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:data-[state=open]:slide-in-from-bottom max-sm:data-[state=closed]:slide-out-to-bottom max-sm:data-[state=open]:zoom-in-100 max-sm:data-[state=closed]:zoom-out-100">
+      <DialogContent className="sm:max-w-sm">
         <DialogHeader>
           <div className="flex items-center gap-2">
             <Package className="h-5 w-5 text-muted-foreground" />

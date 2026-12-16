@@ -42,6 +42,7 @@ import type { TireSet, TireSeason } from "@/api/tires"
 interface TiresManagerProps {
   vehicleId: string
   currentMileage: number
+  defaultOpen?: boolean
 }
 
 function getSeasonBadge(season: TireSeason) {
@@ -77,8 +78,12 @@ function getSeasonBadge(season: TireSeason) {
   }
 }
 
-export function TiresManager({ vehicleId, currentMileage }: TiresManagerProps) {
-  const [open, setOpen] = useState(false)
+export function TiresManager({
+  vehicleId,
+  currentMileage,
+  defaultOpen = true,
+}: TiresManagerProps) {
+  const [open, setOpen] = useState(defaultOpen)
   const { data: tireSets = [], isLoading } = useTires(vehicleId)
   const [editingTire, setEditingTire] = useState<TireSet | null>(null)
   const [mountingTire, setMountingTire] = useState<TireSet | null>(null)
@@ -87,26 +92,37 @@ export function TiresManager({ vehicleId, currentMileage }: TiresManagerProps) {
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between flex-wrap gap-2">
+      <div className="flex items-center justify-between gap-2">
         <button
           type="button"
-          className="flex items-center gap-2 hover:opacity-80 transition-opacity"
+          className="flex items-center gap-2.5 text-left hover:opacity-85 transition-opacity min-w-0"
           onClick={() => setOpen(!open)}
         >
-          {open ? (
-            <ChevronDown className="h-4 w-4 text-muted-foreground" />
-          ) : (
-            <ChevronRight className="h-4 w-4 text-muted-foreground" />
-          )}
-          <Disc className="h-5 w-5 text-muted-foreground" />
-          <h2 className="text-lg font-semibold">Шины и колёса</h2>
-          {tireSets.length > 0 && <Badge variant="secondary">{tireSets.length}</Badge>}
-          {mountedSet && !open && (
-            <span className="hidden sm:inline-flex items-center gap-1.5 text-xs text-muted-foreground ml-2">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 inline-block" />
-              <span>{mountedSet.name}</span>
-            </span>
-          )}
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+            <Disc className="h-4.5 w-4.5" />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <h2 className="text-base sm:text-lg font-bold text-slate-950 dark:text-white truncate">
+                Шины и колёса
+              </h2>
+              {tireSets.length > 0 && (
+                <Badge variant="secondary" className="font-mono text-xs shrink-0">
+                  {tireSets.length}
+                </Badge>
+              )}
+              {open ? (
+                <ChevronDown className="h-4 w-4 text-slate-400 shrink-0" />
+              ) : (
+                <ChevronRight className="h-4 w-4 text-slate-400 shrink-0" />
+              )}
+            </div>
+            {mountedSet && (
+              <p className="text-xs text-slate-500 truncate mt-0.5">
+                Установлены: {mountedSet.name}
+              </p>
+            )}
+          </div>
         </button>
 
         <AddTireDialog vehicleId={vehicleId} currentMileage={currentMileage} />
@@ -330,9 +346,10 @@ function AddTireDialog({ vehicleId, currentMileage }: { vehicleId: string; curre
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button className="rounded-full bg-slate-900 hover:bg-slate-800 text-white dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-100 dark:border dark:border-slate-700 font-mono text-[11px] sm:text-xs font-bold uppercase tracking-wider px-3 sm:px-4 py-1 sm:py-1.5 h-7 sm:h-8 shadow-xs inline-flex items-center gap-1 sm:gap-1.5 transition-all">
-          <Plus className="mr-1 sm:mr-1.5 h-3 sm:h-3.5 w-3 sm:w-3.5" />
-          <span>Добавить комплект</span>
+        <Button size="sm" className="shrink-0">
+          <Plus className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">Добавить комплект</span>
+          <span className="sm:hidden">Добавить</span>
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">

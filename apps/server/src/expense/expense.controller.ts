@@ -24,6 +24,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { ExpenseService } from './expense.service';
 import { CreateExpenseDto } from './dto/create-expense.dto';
 import { UpdateExpenseDto } from './dto/update-expense.dto';
+import { ExportWorkOrderSummaryDto } from './dto/export-work-order.dto';
 
 @UseGuards(JwtAuthGuard)
 @Controller('expenses')
@@ -109,7 +110,9 @@ export class ExpenseController {
       new ParseFilePipe({
         validators: [
           new MaxFileSizeValidator({ maxSize: 10 * 1024 * 1024 }),
-          new FileTypeValidator({ fileType: /^image\/(jpeg|png|webp|gif|heic|heif)$/ }),
+          new FileTypeValidator({
+            fileType: /^image\/(jpeg|png|webp|gif|heic|heif)$/,
+          }),
         ],
       }),
     )
@@ -124,6 +127,36 @@ export class ExpenseController {
     @Query('vehicleId') vehicleId?: string,
   ) {
     return this.expenseService.findAll(userId, vehicleId);
+  }
+
+  @Post('work-order/pdf')
+  async exportWorkOrderSummaryPdf(
+    @Body() dto: ExportWorkOrderSummaryDto,
+    @CurrentUser('id') userId: string,
+    @Res() res: Response,
+  ) {
+    const { buffer, filename } =
+      await this.expenseService.generateSummaryWorkOrderPdf(dto, userId);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.send(buffer);
+  }
+
+  @Get(':id/work-order/pdf')
+  async exportWorkOrderPdf(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query('hidePrices') hidePrices: string | undefined,
+    @CurrentUser('id') userId: string,
+    @Res() res: Response,
+  ) {
+    const { buffer, filename } = await this.expenseService.generateWorkOrderPdf(
+      id,
+      userId,
+      hidePrices === 'true' || hidePrices === '1',
+    );
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.send(buffer);
   }
 
   @Get(':id')

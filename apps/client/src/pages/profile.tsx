@@ -107,7 +107,7 @@ export function ProfilePage() {
         <CardHeader>
           <CardTitle className="text-base">Фото профиля</CardTitle>
         </CardHeader>
-        <CardContent className="flex items-center gap-6">
+        <CardContent className="flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-6">
           <div className="relative group">
             <Avatar className="h-20 w-20">
               <AvatarImage src={avatarUrl} />
@@ -130,7 +130,7 @@ export function ProfilePage() {
               onChange={handleAvatarChange}
             />
           </div>
-          <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               variant="outline"
               size="sm"
@@ -160,8 +160,8 @@ export function ProfilePage() {
           <CardTitle className="text-base">Email</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="flex items-center justify-between">
-            <span className="text-sm">{profile.email}</span>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-sm font-medium break-all">{profile.email}</span>
             {emailSuccess && (
               <span className="text-sm text-green-600 flex items-center gap-1">
                 <Check className="h-3 w-3" /> Изменён
@@ -182,7 +182,7 @@ export function ProfilePage() {
           </div>
           {emailOpen && (
             <form onSubmit={handleEmailSubmit} className="space-y-3">
-              <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Label>Новый email</Label>
                 <Input
                   required
@@ -191,7 +191,7 @@ export function ProfilePage() {
                   onChange={(e) => setEmail(e.target.value)}
                 />
               </div>
-              <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Label>Текущий пароль</Label>
                 <Input
                   required
@@ -244,7 +244,7 @@ export function ProfilePage() {
           </div>
           {passwordOpen && (
             <form onSubmit={handlePasswordSubmit} className="space-y-3">
-              <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Label>Текущий пароль</Label>
                 <Input
                   required
@@ -253,7 +253,7 @@ export function ProfilePage() {
                   onChange={(e) => setCurrentPassword(e.target.value)}
                 />
               </div>
-              <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Label>Новый пароль</Label>
                 <Input
                   required
@@ -292,9 +292,9 @@ export function ProfilePage() {
           <CardTitle className="text-base">Уведомления</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm">Напоминать добавить расход</p>
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-sm font-medium">Напоминать добавить расход</p>
               <p className="text-xs text-muted-foreground">
                 Письмо, если по машине долго не было новых расходов. Письма о подтверждении почты отключить нельзя.
               </p>
@@ -368,7 +368,7 @@ export function ProfilePage() {
               <div className="rounded-lg border border-destructive/20 bg-destructive/5 p-3 text-sm">
                 Это действие необратимо. Все данные будут удалены навсегда.
               </div>
-              <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Label>Текущий пароль</Label>
                 <Input
                   required
@@ -377,7 +377,7 @@ export function ProfilePage() {
                   onChange={(e) => setDeletePassword(e.target.value)}
                 />
               </div>
-              <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Label>Введите УДАЛИТЬ для подтверждения</Label>
                 <Input
                   required

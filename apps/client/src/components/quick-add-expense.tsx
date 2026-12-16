@@ -9,7 +9,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import { Plus, Car } from "lucide-react"
+import { Plus, Car, ChevronDown } from "lucide-react"
 
 interface Props {
   vehicles: Vehicle[]
@@ -26,27 +26,26 @@ export function QuickAddExpense({ vehicles }: Props) {
         vehicleId={vehicles[0].id}
         trigger={
           <Button variant="outline" size="sm">
-            <Plus className="mr-1 h-4 w-4" />
-            <span className="hidden sm:inline">Расход</span>
+            <Plus className="h-4 w-4" />
+            <span>Расход</span>
           </Button>
         }
       />
     )
   }
 
-  // Multiple vehicles — picker dialog, then redirect to selected vehicle for adding
-  const selected = vehicles.find((v) => v.id === selectedId)
+  const selected = vehicles.find((v) => v.id === selectedId) ?? vehicles[0]
 
   return (
-    <div className="flex items-center gap-1">
-      {/* Vehicle picker */}
+    <div className="flex items-center gap-1.5">
       <Dialog open={pickerOpen} onOpenChange={setPickerOpen}>
         <DialogTrigger asChild>
-          <Button variant="outline" size="sm" className="gap-1.5 max-w-[140px]">
-            <Car className="h-3.5 w-3.5 shrink-0" />
+          <Button variant="outline" size="sm" className="max-w-[155px] px-2.5">
+            <Car className="h-3.5 w-3.5 shrink-0 text-slate-500" />
             <span className="truncate text-xs">
               {selected ? `${selected.brand} ${selected.model}` : "Авто"}
             </span>
+            <ChevronDown className="h-3 w-3 shrink-0 opacity-60" />
           </Button>
         </DialogTrigger>
         <DialogContent className="sm:max-w-sm">
@@ -58,26 +57,28 @@ export function QuickAddExpense({ vehicles }: Props) {
               <button
                 key={v.id}
                 type="button"
-                className={`flex w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left transition-all ${
-                  v.id === selectedId
+                className={`flex w-full items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors ${
+                  v.id === selected?.id
                     ? "border-slate-950 dark:border-white bg-slate-50 dark:bg-slate-800 font-semibold"
-                    : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-700"
+                    : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/60"
                 }`}
                 onClick={() => {
                   setSelectedId(v.id)
                   setPickerOpen(false)
                 }}
               >
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 overflow-hidden">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-100 dark:bg-slate-800 overflow-hidden">
                   {v.photo ? (
                     <img src={`/api${v.photo}`} alt="" className="h-full w-full object-cover" />
                   ) : (
                     <Car className="h-4 w-4 text-slate-400" />
                   )}
                 </div>
-                <div>
-                  <p className="text-sm font-medium">{v.brand} {v.model}</p>
-                  <p className="text-xs text-muted-foreground">{v.year}</p>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium truncate">
+                    {v.brand} {v.model}
+                  </p>
+                  <p className="text-xs text-slate-500 font-mono">{v.year}</p>
                 </div>
               </button>
             ))}
@@ -85,13 +86,12 @@ export function QuickAddExpense({ vehicles }: Props) {
         </DialogContent>
       </Dialog>
 
-      {/* Add expense for selected vehicle */}
       <ExpenseDialog
-        vehicleId={selectedId}
+        vehicleId={selected?.id ?? ""}
         trigger={
           <Button variant="outline" size="sm">
-            <Plus className="mr-1 h-4 w-4" />
-            <span className="hidden sm:inline">Расход</span>
+            <Plus className="h-4 w-4" />
+            <span>Расход</span>
           </Button>
         }
       />

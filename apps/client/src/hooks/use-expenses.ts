@@ -35,6 +35,7 @@ interface UpdateExpensePayload {
   bonuses?: number | null
   parts?: { article?: string; name: string; quantity: number; price: number }[] | null
   laborCost?: number | null
+  serviceName?: string | null
   stockParts?: { partId: string; quantity: number }[]
   dateFrom?: string | null
   dateTo?: string | null

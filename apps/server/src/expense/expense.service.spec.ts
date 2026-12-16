@@ -4,12 +4,19 @@ import { ExpenseService } from './expense.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { PartService } from '../part/part.service';
 import { UploadService } from '../upload/upload.service';
+import { PdfService } from '../pdf/pdf.service';
 
 describe('ExpenseService', () => {
   let service: ExpenseService;
   let prisma: {
     vehicle: { findFirst: jest.Mock; findUnique: jest.Mock; update: jest.Mock };
-    expense: { create: jest.Mock; createMany: jest.Mock; findFirst: jest.Mock; update: jest.Mock; delete: jest.Mock };
+    expense: {
+      create: jest.Mock;
+      createMany: jest.Mock;
+      findFirst: jest.Mock;
+      update: jest.Mock;
+      delete: jest.Mock;
+    };
     user: { update: jest.Mock };
     category: { findMany: jest.Mock };
     serviceInterval: { update: jest.Mock };
@@ -58,6 +65,14 @@ describe('ExpenseService', () => {
         { provide: PrismaService, useValue: prisma },
         { provide: PartService, useValue: partService },
         { provide: UploadService, useValue: uploadService },
+        {
+          provide: PdfService,
+          useValue: {
+            generateWorkOrderPdf: jest.fn(),
+            generateMaintenanceSummaryPdf: jest.fn(),
+            generatePartsListPdf: jest.fn(),
+          },
+        },
       ],
     }).compile();
 

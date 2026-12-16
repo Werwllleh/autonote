@@ -75,7 +75,7 @@ export function AdminVehiclePage() {
       </Link>
 
       {/* Vehicle info */}
-      <div className="flex items-center gap-4">
+      <div className="flex items-start sm:items-center gap-3.5">
         <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-muted overflow-hidden">
           {vehicle.photo ? (
             <img src={`/api${vehicle.photo}`} alt="" className="h-full w-full object-cover" />
@@ -83,11 +83,11 @@ export function AdminVehiclePage() {
             <Car className="h-6 w-6 text-muted-foreground" />
           )}
         </div>
-        <div>
-          <h1 className="text-2xl font-bold">
+        <div className="min-w-0 flex-1">
+          <h1 className="text-xl sm:text-2xl font-bold break-words">
             {vehicle.brand} {vehicle.model}
           </h1>
-          <div className="flex items-center gap-3 text-sm text-muted-foreground flex-wrap">
+          <div className="flex items-center gap-x-3 gap-y-1 text-xs sm:text-sm text-muted-foreground flex-wrap mt-0.5">
             <span>{vehicle.year}</span>
             <span className="flex items-center gap-1">
               <Gauge className="h-3 w-3" />
@@ -295,15 +295,15 @@ export function AdminVehiclePage() {
           </div>
           <div className="space-y-2">
             {parts.map((part) => (
-              <div key={part.id} className="flex items-center gap-3 rounded-lg border px-3 py-2.5">
+              <div key={part.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5">
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="font-medium text-sm">{part.name}</span>
                     {part.article && (
-                      <span className="text-xs text-muted-foreground">{part.article}</span>
+                      <span className="font-mono text-xs text-muted-foreground">{part.article}</span>
                     )}
                   </div>
-                  <div className="mt-0.5 flex items-center gap-3 text-xs text-muted-foreground">
+                  <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground font-mono">
                     <span>{part.quantity} шт. × {formatAmount(part.price)}</span>
                     <span className="font-medium text-foreground">
                       = {formatAmount(part.quantity * part.price)}

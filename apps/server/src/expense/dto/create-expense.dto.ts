@@ -87,6 +87,10 @@ export class CreateExpenseDto {
   laborCost?: number;
 
   @IsOptional()
+  @IsString()
+  serviceName?: string;
+
+  @IsOptional()
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => StockPartDto)

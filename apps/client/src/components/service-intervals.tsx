@@ -16,7 +16,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import { Plus, Trash2, Timer, ChevronDown, ChevronRight, Receipt } from "lucide-react"
+import { Plus, Trash2, Timer, Receipt, Check } from "lucide-react"
 import { ExpenseDialog } from "@/components/expense-dialog"
 
 interface Props {
@@ -26,87 +26,111 @@ interface Props {
 
 export function ServiceIntervals({ vehicleId, currentMileage }: Props) {
   const { data: intervals = [] } = useServiceIntervals(vehicleId)
-  const [open, setOpen] = useState(false)
   const [now] = useState(() => Date.now())
 
-  if (intervals.length === 0 && !open) {
-    return (
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Timer className="h-5 w-5 text-muted-foreground" />
-            <h2 className="text-lg font-semibold">Регламент ТО</h2>
-          </div>
-          <AddIntervalDialog vehicleId={vehicleId} currentMileage={currentMileage} />
-        </div>
-        <p className="text-sm text-muted-foreground py-4 text-center">
-          Нет запланированных ТО. Добавьте интервалы обслуживания.
-        </p>
-      </div>
-    )
-  }
-
   return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between">
-        <button
-          type="button"
-          className="flex items-center gap-2 hover:opacity-80 transition-opacity"
-          onClick={() => setOpen(!open)}
-        >
-          {open ? (
-            <ChevronDown className="h-4 w-4 text-muted-foreground" />
-          ) : (
-            <ChevronRight className="h-4 w-4 text-muted-foreground" />
-          )}
-          <Timer className="h-5 w-5 text-muted-foreground" />
-          <h2 className="text-lg font-semibold">Регламент ТО</h2>
-          <Badge variant="secondary">{intervals.length}</Badge>
-        </button>
+    <div className="space-y-4">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400">
+            <Timer className="h-4.5 w-4.5" />
+          </div>
+          <div className="flex items-center gap-2 min-w-0">
+            <h2 className="text-base sm:text-lg font-bold text-slate-950 dark:text-white truncate">
+              Регламент ТО
+            </h2>
+            {intervals.length > 0 && (
+              <Badge variant="secondary" className="font-mono text-xs shrink-0">
+                {intervals.length}
+              </Badge>
+            )}
+          </div>
+        </div>
         <AddIntervalDialog vehicleId={vehicleId} currentMileage={currentMileage} />
       </div>
 
-      {open && (
-        <div className="space-y-2">
+      {intervals.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-slate-200 dark:border-slate-800 py-8 px-4 text-center text-sm text-slate-500">
+          Нет запланированных ТО. Добавьте интервалы замены масла, фильтров и расходников.
+        </div>
+      ) : (
+        <div className="space-y-2.5">
           {intervals.map((si) => {
-            const remaining = si.intervalKm && si.lastServiceMileage !== null
-              ? si.lastServiceMileage + si.intervalKm - currentMileage
-              : null
+            const remaining =
+              si.intervalKm && si.lastServiceMileage !== null
+                ? si.lastServiceMileage + si.intervalKm - currentMileage
+                : null
 
-            const nextDate = si.intervalMonths && si.lastServiceDate
-              ? (() => {
-                  const d = new Date(si.lastServiceDate)
-                  d.setMonth(d.getMonth() + si.intervalMonths)
-                  return d
-                })()
-              : null
+            const nextDate =
+              si.intervalMonths && si.lastServiceDate
+                ? (() => {
+                    const d = new Date(si.lastServiceDate)
+                    d.setMonth(d.getMonth() + si.intervalMonths)
+                    return d
+                  })()
+                : null
 
             const isOverdueKm = remaining !== null && remaining <= 0
             const isOverdueDate = nextDate !== null && nextDate.getTime() < now
-            const isWarningKm = remaining !== null && !isOverdueKm && si.intervalKm && remaining <= si.intervalKm * 0.1
-            const isWarningDate = nextDate !== null && !isOverdueDate && nextDate.getTime() - now < 30 * 24 * 60 * 60 * 1000
+            const isWarningKm =
+              remaining !== null &&
+              !isOverdueKm &&
+              si.intervalKm &&
+              remaining <= si.intervalKm * 0.1
+            const isWarningDate =
+              nextDate !== null &&
+              !isOverdueDate &&
+              nextDate.getTime() - now < 30 * 24 * 60 * 60 * 1000
+
+            const isOverdue = isOverdueKm || isOverdueDate
+            const isWarning = !isOverdue && (isWarningKm || isWarningDate)
 
             return (
-              <div key={si.id} className="flex items-center gap-3 rounded-lg border px-4 py-3">
-                <div className="flex-1 min-w-0">
-                  <p className="font-medium text-sm">{si.name}</p>
-                  <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              <div
+                key={si.id}
+                className={`rounded-xl border p-3.5 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                  isOverdue
+                    ? "border-rose-200 dark:border-rose-900/80 bg-rose-50/40 dark:bg-rose-950/15"
+                    : isWarning
+                      ? "border-amber-200 dark:border-amber-900/80 bg-amber-50/40 dark:bg-amber-950/15"
+                      : "border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900"
+                }`}
+              >
+                <div className="min-w-0 flex-1 space-y-1">
+                  <p className="font-semibold text-sm text-slate-950 dark:text-white leading-snug">
+                    {si.name}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 font-mono">
                     {si.intervalKm && (
-                      <span className={isOverdueKm ? "text-destructive font-medium" : isWarningKm ? "text-amber-500 font-medium" : ""}>
-                        {remaining !== null && (
-                          remaining > 0
+                      <span
+                        className={
+                          isOverdueKm
+                            ? "text-rose-600 dark:text-rose-400 font-semibold"
+                            : isWarningKm
+                              ? "text-amber-600 dark:text-amber-400 font-semibold"
+                              : ""
+                        }
+                      >
+                        {remaining !== null
+                          ? remaining > 0
                             ? `через ${remaining.toLocaleString("ru-RU")} км`
                             : `просрочено на ${Math.abs(remaining).toLocaleString("ru-RU")} км`
-                        )}
-                        {remaining === null && `каждые ${si.intervalKm.toLocaleString("ru-RU")} км`}
+                          : `каждые ${si.intervalKm.toLocaleString("ru-RU")} км`}
                       </span>
                     )}
                     {nextDate && (
-                      <span className={isOverdueDate ? "text-destructive font-medium" : isWarningDate ? "text-amber-500 font-medium" : ""}>
+                      <span
+                        className={
+                          isOverdueDate
+                            ? "text-rose-600 dark:text-rose-400 font-semibold"
+                            : isWarningDate
+                              ? "text-amber-600 dark:text-amber-400 font-semibold"
+                              : ""
+                        }
+                      >
                         {isOverdueDate
                           ? `просрочено с ${nextDate.toLocaleDateString("ru-RU")}`
-                          : `до ${nextDate.toLocaleDateString("ru-RU")}`
-                        }
+                          : `до ${nextDate.toLocaleDateString("ru-RU")}`}
                       </span>
                     )}
                     {si.lastServiceMileage !== null && (
@@ -114,6 +138,7 @@ export function ServiceIntervals({ vehicleId, currentMileage }: Props) {
                     )}
                   </div>
                 </div>
+
                 <IntervalActions
                   vehicleId={vehicleId}
                   interval={si}
@@ -148,52 +173,61 @@ function IntervalActions({
   const update = useUpdateServiceInterval()
 
   return (
-    <div className="flex items-center gap-1 shrink-0">
+    <div className="flex items-center justify-end gap-1.5 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100 dark:border-slate-800/80">
       <ExpenseDialog
         vehicleId={vehicleId}
         defaultCategorySlug="maintenance"
         defaultServiceIntervalId={interval.id}
         trigger={
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 text-primary hover:text-primary hover:bg-primary/10"
-            title="Записать расход на это ТО"
-          >
-            <Receipt className="h-4 w-4" />
+          <Button variant="outline" size="sm" className="h-8 text-xs px-2.5">
+            <Receipt className="h-3.5 w-3.5" />
+            <span>Записать ТО</span>
           </Button>
         }
       />
       <Button
         variant="ghost"
         size="icon"
-        className="h-8 w-8"
-        title="Отметить выполненным (без расхода)"
+        className="h-8 w-8 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
+        title="Отметить выполненным без расхода"
         onClick={() => {
-          update.mutate({
-            id: interval.id,
-            lastServiceDate: new Date().toISOString(),
-            lastServiceMileage: currentMileage,
-          })
+          if (
+            confirm(
+              `Отметить «${interval.name}» выполненным на текущем пробеге (${currentMileage.toLocaleString("ru-RU")} км)?`,
+            )
+          ) {
+            update.mutate({
+              id: interval.id,
+              lastServiceDate: new Date().toISOString(),
+              lastServiceMileage: currentMileage,
+            })
+          }
         }}
       >
-        <span className="text-xs">✓</span>
+        <Check className="h-4 w-4" />
       </Button>
       <Button
         variant="ghost"
         size="icon"
-        className="h-8 w-8"
+        className="h-8 w-8 text-slate-400 hover:text-rose-600"
+        title="Удалить интервал"
         onClick={() => {
-          if (confirm("Удалить интервал?")) del.mutate(interval.id)
+          if (confirm(`Удалить регламент «${interval.name}»?`)) del.mutate(interval.id)
         }}
       >
-        <Trash2 className="h-4 w-4 text-muted-foreground" />
+        <Trash2 className="h-3.5 w-3.5" />
       </Button>
     </div>
   )
 }
 
-function AddIntervalDialog({ vehicleId, currentMileage }: { vehicleId: string; currentMileage: number }) {
+function AddIntervalDialog({
+  vehicleId,
+  currentMileage,
+}: {
+  vehicleId: string
+  currentMileage: number
+}) {
   const [open, setOpen] = useState(false)
   const [name, setName] = useState("")
   const [intervalKm, setIntervalKm] = useState("")
@@ -233,38 +267,65 @@ function AddIntervalDialog({ vehicleId, currentMileage }: { vehicleId: string; c
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button className="rounded-full bg-slate-900 hover:bg-slate-800 text-white dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-100 dark:border dark:border-slate-700 font-mono text-[11px] sm:text-xs font-bold uppercase tracking-wider px-3 sm:px-4 py-1 sm:py-1.5 h-7 sm:h-8 shadow-xs inline-flex items-center gap-1 sm:gap-1.5 transition-all">
-          <Plus className="mr-1 sm:mr-1.5 h-3 sm:h-3.5 w-3 sm:w-3.5" />
+        <Button size="sm">
+          <Plus className="h-3.5 w-3.5" />
           <span>Добавить</span>
         </Button>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Новый интервал обслуживания</DialogTitle>
+          <DialogTitle>Новый интервал ТО</DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-2">
+          <div className="space-y-1.5">
             <Label>Название</Label>
-            <Input required value={name} onChange={(e) => setName(e.target.value)} placeholder="Замена масла" />
+            <Input
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Замена масла ДВС"
+            />
           </div>
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
               <Label>Интервал (км)</Label>
-              <Input type="number" min={1} value={intervalKm} onChange={(e) => setIntervalKm(e.target.value)} placeholder="10000" />
+              <Input
+                type="number"
+                min={1}
+                value={intervalKm}
+                onChange={(e) => setIntervalKm(e.target.value)}
+                placeholder="10000"
+              />
             </div>
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               <Label>Интервал (мес.)</Label>
-              <Input type="number" min={1} value={intervalMonths} onChange={(e) => setIntervalMonths(e.target.value)} placeholder="6" />
+              <Input
+                type="number"
+                min={1}
+                value={intervalMonths}
+                onChange={(e) => setIntervalMonths(e.target.value)}
+                placeholder="12"
+              />
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
               <Label>Посл. пробег</Label>
-              <Input type="number" min={0} value={lastMileage} onChange={(e) => setLastMileage(e.target.value)} placeholder={String(currentMileage)} />
+              <Input
+                type="number"
+                min={0}
+                value={lastMileage}
+                onChange={(e) => setLastMileage(e.target.value)}
+                placeholder={String(currentMileage)}
+              />
             </div>
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               <Label>Посл. дата</Label>
-              <Input type="date" value={lastDate} onChange={(e) => setLastDate(e.target.value)} />
+              <Input
+                type="date"
+                value={lastDate}
+                onChange={(e) => setLastDate(e.target.value)}
+              />
             </div>
           </div>
           <Button type="submit" className="w-full" disabled={create.isPending}>

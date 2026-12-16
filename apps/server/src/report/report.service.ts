@@ -96,6 +96,7 @@ export class ReportService {
         mileage: e.mileage,
         parts: e.parts,
         laborCost: e.laborCost,
+        serviceName: e.serviceName,
         liters: e.liters,
         pricePerLiter: e.pricePerLiter,
         bonuses: e.bonuses,

@@ -83,7 +83,7 @@ function PublicExpenseDialog({ expense, open, onOpenChange }: ExpenseDialogProps
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-md max-sm:!top-auto max-sm:!bottom-0 max-sm:!translate-y-0 max-sm:!translate-x-[-50%] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:data-[state=open]:slide-in-from-bottom max-sm:data-[state=closed]:slide-out-to-bottom max-sm:data-[state=open]:zoom-in-100 max-sm:data-[state=closed]:zoom-out-100">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <div className="flex items-center gap-2">
             <Badge>{expense.category}</Badge>
@@ -375,16 +375,16 @@ export function PublicReportPage() {
               <Car className="h-8 w-8 text-primary/60" />
             </div>
           )}
-          <div>
-            <h1 className="text-2xl font-bold">{vehicle.brand} {vehicle.model}</h1>
-            <div className="flex items-center gap-3 text-sm text-muted-foreground mt-0.5">
+          <div className="min-w-0 flex-1">
+            <h1 className="text-xl sm:text-2xl font-bold break-words">{vehicle.brand} {vehicle.model}</h1>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-sm text-muted-foreground mt-1">
               <span>{vehicle.year} г.</span>
-              <span className="flex items-center gap-1">
-                <Gauge className="h-3 w-3" />
+              <span className="flex items-center gap-1 font-mono">
+                <Gauge className="h-3 w-3 shrink-0" />
                 {vehicle.mileage.toLocaleString("ru-RU")} км
               </span>
               {vehicle.vin && (
-                <span className="font-mono text-xs">{vehicle.vin}</span>
+                <span className="font-mono text-xs break-all">{vehicle.vin}</span>
               )}
             </div>
           </div>
@@ -439,8 +439,8 @@ export function PublicReportPage() {
         )}
 
         {/* Filters */}
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative flex-1 min-w-[150px] sm:max-w-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:flex md:flex-wrap items-center gap-2">
+          <div className="relative sm:col-span-2 md:flex-1 md:min-w-[180px] md:max-w-xs">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               placeholder="Поиск..."
@@ -450,7 +450,7 @@ export function PublicReportPage() {
             />
           </div>
           <Select value={catFilter} onValueChange={setCatFilter}>
-            <SelectTrigger className="w-[150px] h-9">
+            <SelectTrigger className="w-full md:w-[160px] h-9">
               <SelectValue placeholder="Категория" />
             </SelectTrigger>
             <SelectContent>
@@ -460,22 +460,24 @@ export function PublicReportPage() {
               ))}
             </SelectContent>
           </Select>
-          <Input
-            type="date"
-            value={dateFrom}
-            onChange={(e) => setDateFrom(e.target.value)}
-            className="w-[140px] h-9"
-            placeholder="От"
-          />
-          <Input
-            type="date"
-            value={dateTo}
-            onChange={(e) => setDateTo(e.target.value)}
-            className="w-[140px] h-9"
-            placeholder="До"
-          />
+          <div className="grid grid-cols-2 gap-2 md:flex">
+            <Input
+              type="date"
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+              className="w-full md:w-[140px] h-9"
+              placeholder="От"
+            />
+            <Input
+              type="date"
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+              className="w-full md:w-[140px] h-9"
+              placeholder="До"
+            />
+          </div>
           {hasFilters && (
-            <Button variant="ghost" size="sm" onClick={clearFilters} className="h-9 px-2">
+            <Button variant="ghost" size="sm" onClick={clearFilters} className="h-9 px-2 justify-self-start">
               <X className="h-4 w-4 mr-1" />
               Сбросить
             </Button>
@@ -532,7 +534,7 @@ export function PublicReportPage() {
                     </div>
                     <span className="font-semibold text-sm shrink-0">{formatAmount(e.amount)}</span>
                   </div>
-                  <div className="mt-1.5 flex items-center gap-3 text-xs text-muted-foreground ml-9">
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground sm:ml-9">
                     <span className="flex items-center gap-1">
                       <Calendar className="h-3 w-3" />
                       {formatShortDate(e.date)}

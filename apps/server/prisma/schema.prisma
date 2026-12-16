@@ -129,6 +129,7 @@ model Expense {
 
   parts     Json?  @map("parts")
   laborCost Float? @map("labor_cost")
+  serviceName String? @map("service_name")
 
   dateFrom DateTime? @map("date_from")
   dateTo   DateTime? @map("date_to")

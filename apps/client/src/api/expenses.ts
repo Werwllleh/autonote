@@ -1,4 +1,5 @@
 import { api } from "./client"
+import { downloadBlob, extractFilenameFromHeader } from "@/lib/utils"
 
 export interface Part {
   article?: string
@@ -18,6 +19,7 @@ export interface Expense {
   bonuses: number | null
   parts: Part[] | null
   laborCost: number | null
+  serviceName: string | null
   receiptPhoto: string | null
   serviceIntervalId: string | null
   serviceInterval?: { id: string; name: string } | null
@@ -43,11 +45,20 @@ interface CreateExpensePayload {
   bonuses?: number
   parts?: Part[]
   laborCost?: number
+  serviceName?: string
   stockParts?: { partId: string; quantity: number }[]
   dateFrom?: string
   dateTo?: string
   receiptPhoto?: string | null
   serviceIntervalId?: string | null
+}
+
+export interface ExportWorkOrderSummaryPayload {
+  vehicleId: string
+  expenseIds?: string[]
+  categorySlug?: string
+  hidePrices?: boolean
+  title?: string
 }
 
 export interface ImportResult {
@@ -80,5 +91,26 @@ export const expensesApi = {
     return api
       .post<ImportResult>(`/expenses/import?vehicleId=${vehicleId}`, form)
       .then((r) => r.data)
+  },
+  downloadWorkOrderPdf: async (expenseId: string, hidePrices = false) => {
+    const res = await api.get<Blob>(`/expenses/${expenseId}/work-order/pdf`, {
+      params: hidePrices ? { hidePrices: "true" } : {},
+      responseType: "blob",
+    })
+    const filename = extractFilenameFromHeader(
+      res.headers["content-disposition"],
+      `work-order-${expenseId.slice(0, 8)}.pdf`,
+    )
+    downloadBlob(res.data, filename)
+  },
+  downloadSummaryWorkOrderPdf: async (payload: ExportWorkOrderSummaryPayload) => {
+    const res = await api.post<Blob>("/expenses/work-order/pdf", payload, {
+      responseType: "blob",
+    })
+    const filename = extractFilenameFromHeader(
+      res.headers["content-disposition"],
+      "maintenance-work-orders.pdf",
+    )
+    downloadBlob(res.data, filename)
   },
 }

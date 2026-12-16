@@ -8,8 +8,10 @@ import * as XLSX from 'xlsx';
 import { PrismaService } from '../prisma/prisma.service';
 import { PartService } from '../part/part.service';
 import { UploadService } from '../upload/upload.service';
+import { PdfService, type PdfWorkOrderExpense } from '../pdf/pdf.service';
 import { CreateExpenseDto } from './dto/create-expense.dto';
 import { UpdateExpenseDto } from './dto/update-expense.dto';
+import { ExportWorkOrderSummaryDto } from './dto/export-work-order.dto';
 
 @Injectable()
 export class ExpenseService {
@@ -17,6 +19,7 @@ export class ExpenseService {
     private prisma: PrismaService,
     private partService: PartService,
     private uploadService: UploadService,
+    private pdfService: PdfService,
   ) {}
 
   findAll(userId: string, vehicleId?: string) {
@@ -67,6 +70,7 @@ export class ExpenseService {
             ? (dto.parts as unknown as Prisma.InputJsonValue)
             : undefined,
           laborCost: dto.laborCost,
+          serviceName: dto.serviceName?.trim() || undefined,
           dateFrom: dto.dateFrom ? new Date(dto.dateFrom) : undefined,
           dateTo: dto.dateTo ? new Date(dto.dateTo) : undefined,
           receiptPhoto: dto.receiptPhoto,
@@ -114,6 +118,9 @@ export class ExpenseService {
       pricePerLiter: dto.pricePerLiter,
       bonuses: dto.bonuses,
       laborCost: dto.laborCost,
+      ...(dto.serviceName !== undefined && {
+        serviceName: dto.serviceName?.trim() || null,
+      }),
     };
 
     if (dto.parts === null) {
@@ -163,11 +170,7 @@ export class ExpenseService {
         include: { category: true, vehicle: true, serviceInterval: true },
       });
 
-      if (
-        dto.mileage &&
-        res.vehicle &&
-        dto.mileage > res.vehicle.mileage
-      ) {
+      if (dto.mileage && res.vehicle && dto.mileage > res.vehicle.mileage) {
         await tx.vehicle.update({
           where: { id: res.vehicleId },
           data: { mileage: dto.mileage },
@@ -380,6 +383,91 @@ export class ExpenseService {
       imported: result.count,
       total: rows.length,
       errors,
+    };
+  }
+
+  async generateWorkOrderPdf(
+    expenseId: string,
+    userId: string,
+    hidePrices = false,
+  ) {
+    const expense = await this.prisma.expense.findFirst({
+      where: { id: expenseId, vehicle: { userId } },
+      include: {
+        category: true,
+        serviceInterval: true,
+        vehicle: {
+          include: { user: { select: { name: true, email: true } } },
+        },
+      },
+    });
+    if (!expense) throw new NotFoundException('Expense not found');
+
+    const buffer = await this.pdfService.generateWorkOrderPdf(
+      expense as unknown as PdfWorkOrderExpense,
+      expense.vehicle,
+      expense.vehicle.user,
+      { hidePrices },
+    );
+
+    const slug = `${expense.vehicle.brand}_${expense.vehicle.model}`
+      .replace(/[^a-zA-Z0-9_-]+/g, '_')
+      .slice(0, 40);
+    const dateStr = new Date(expense.date).toISOString().slice(0, 10);
+    return {
+      buffer,
+      filename: `work-order_${slug}_${dateStr}.pdf`,
+    };
+  }
+
+  async generateSummaryWorkOrderPdf(
+    dto: ExportWorkOrderSummaryDto,
+    userId: string,
+  ) {
+    const vehicle = await this.prisma.vehicle.findFirst({
+      where: { id: dto.vehicleId, userId },
+      include: { user: { select: { name: true, email: true } } },
+    });
+    if (!vehicle) throw new NotFoundException('Vehicle not found');
+
+    const where: Prisma.ExpenseWhereInput = {
+      vehicleId: vehicle.id,
+      ...(dto.expenseIds?.length
+        ? { id: { in: dto.expenseIds } }
+        : dto.categorySlug && dto.categorySlug !== 'all'
+          ? { category: { slug: dto.categorySlug } }
+          : { category: { slug: 'maintenance' } }),
+    };
+
+    const expenses = await this.prisma.expense.findMany({
+      where,
+      include: { category: true, serviceInterval: true },
+      orderBy: { date: 'desc' },
+    });
+
+    if (expenses.length === 0) {
+      throw new BadRequestException(
+        'Нет записей для формирования заказ-наряда',
+      );
+    }
+
+    const buffer = await this.pdfService.generateMaintenanceSummaryPdf(
+      vehicle,
+      vehicle.user,
+      expenses as unknown as PdfWorkOrderExpense[],
+      {
+        title: dto.title,
+        hidePrices: dto.hidePrices,
+      },
+    );
+
+    const slug = `${vehicle.brand}_${vehicle.model}`
+      .replace(/[^a-zA-Z0-9_-]+/g, '_')
+      .slice(0, 40);
+    const dateStr = new Date().toISOString().slice(0, 10);
+    return {
+      buffer,
+      filename: `maintenance-orders_${slug}_${dateStr}.pdf`,
     };
   }
 

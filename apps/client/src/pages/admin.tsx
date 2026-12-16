@@ -296,83 +296,87 @@ export function AdminPage() {
                 {usersData.users.map((user) => (
                   <div
                     key={user.id}
-                    className="flex items-center gap-3 rounded-lg border px-3 py-3 hover:bg-muted/50 transition-colors"
+                    className="flex flex-col sm:flex-row sm:items-center gap-3 rounded-xl border border-slate-200/80 dark:border-slate-800 px-3.5 py-3 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors"
                   >
-                    <Avatar className="h-9 w-9 shrink-0">
-                      <AvatarImage src={user.avatar ? `/api${user.avatar}` : undefined} />
-                      <AvatarFallback className="text-xs">
-                        {user.email[0].toUpperCase()}
-                      </AvatarFallback>
-                    </Avatar>
+                    <div className="flex items-start sm:items-center gap-3 flex-1 min-w-0">
+                      <Avatar className="h-9 w-9 shrink-0">
+                        <AvatarImage src={user.avatar ? `/api${user.avatar}` : undefined} />
+                        <AvatarFallback className="text-xs">
+                          {user.email[0].toUpperCase()}
+                        </AvatarFallback>
+                      </Avatar>
 
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="font-medium text-sm truncate">
-                          {user.name || user.email}
-                        </span>
-                        {user.role === "ADMIN" && (
-                          <Badge variant="default" className="text-xs shrink-0">
-                            <Shield className="h-3 w-3 mr-0.5" />
-                            Admin
-                          </Badge>
-                        )}
-                        {!user.emailVerified && (
-                          <Badge variant="destructive" className="text-xs shrink-0">
-                            Не подтверждён
-                          </Badge>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-3 text-xs text-muted-foreground mt-0.5">
-                        {user.name && <span>{user.email}</span>}
-                        <span>{user.vehicleCount} авто</span>
-                        <span>{user.expenseCount} расх.</span>
-                        {user.expenseTotal > 0 && (
-                          <span className="hidden sm:inline">{formatAmount(user.expenseTotal)}</span>
-                        )}
-                        <span className="hidden md:inline">
-                          Вход: {user.lastLoginAt ? formatDate(user.lastLoginAt) : "никогда"}
-                        </span>
-                        <span className="hidden md:inline">
-                          Активность: {user.lastActivityAt ? formatDate(user.lastActivityAt) : "—"}
-                        </span>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-semibold text-sm truncate max-w-full">
+                            {user.name || user.email}
+                          </span>
+                          {user.role === "ADMIN" && (
+                            <Badge variant="default" className="text-[11px] shrink-0">
+                              <Shield className="h-3 w-3 mr-0.5" />
+                              Admin
+                            </Badge>
+                          )}
+                          {!user.emailVerified && (
+                            <Badge variant="destructive" className="text-[11px] shrink-0">
+                              Не подтверждён
+                            </Badge>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground mt-0.5">
+                          {user.name && <span className="truncate max-w-[200px]">{user.email}</span>}
+                          <span>{user.vehicleCount} авто</span>
+                          <span>{user.expenseCount} расх.</span>
+                          {user.expenseTotal > 0 && (
+                            <span className="font-mono">{formatAmount(user.expenseTotal)}</span>
+                          )}
+                          <span className="hidden md:inline">
+                            Вход: {user.lastLoginAt ? formatDate(user.lastLoginAt) : "никогда"}
+                          </span>
+                          <span className="hidden md:inline">
+                            Активность: {user.lastActivityAt ? formatDate(user.lastActivityAt) : "—"}
+                          </span>
+                        </div>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1 shrink-0">
-                      <span className="text-xs text-muted-foreground hidden sm:block mr-2">
+                    <div className="flex items-center justify-between sm:justify-end gap-1.5 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100 dark:border-slate-800">
+                      <span className="text-xs text-muted-foreground mr-1">
                         {formatDate(user.createdAt)}
                       </span>
 
-                      <Select
-                        value={user.role}
-                        onValueChange={(v) => handleRoleChange(user.id, v as "USER" | "ADMIN")}
-                      >
-                        <SelectTrigger className="h-8 w-24 text-xs">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="USER">User</SelectItem>
-                          <SelectItem value="ADMIN">Admin</SelectItem>
-                        </SelectContent>
-                      </Select>
+                      <div className="flex items-center gap-1">
+                        <Select
+                          value={user.role}
+                          onValueChange={(v) => handleRoleChange(user.id, v as "USER" | "ADMIN")}
+                        >
+                          <SelectTrigger className="h-8 w-24 text-xs">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="USER">User</SelectItem>
+                            <SelectItem value="ADMIN">Admin</SelectItem>
+                          </SelectContent>
+                        </Select>
 
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8"
-                        onClick={() => handleViewUser(user.id)}
-                      >
-                        <Eye className="h-4 w-4 text-muted-foreground" />
-                      </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8"
+                          onClick={() => handleViewUser(user.id)}
+                        >
+                          <Eye className="h-4 w-4 text-muted-foreground" />
+                        </Button>
 
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8"
-                        onClick={() => handleDeleteUser(user)}
-                      >
-                        <Trash2 className="h-4 w-4 text-destructive" />
-                      </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8"
+                          onClick={() => handleDeleteUser(user)}
+                        >
+                          <Trash2 className="h-4 w-4 text-destructive" />
+                        </Button>
+                      </div>
                     </div>
                   </div>
                 ))}

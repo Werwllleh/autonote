@@ -5,6 +5,7 @@
 
 html {
   scroll-behavior: smooth;
+  overflow-x: clip;
 }
 
 @theme inline {
@@ -57,7 +58,7 @@ html {
   --border: 240 5.9% 90%;
   --input: 240 5.9% 90%;
   --ring: 240 5.9% 10%;
-  --radius: 0.5rem;
+  --radius: 0.75rem;
 }
 
 .dark {
@@ -136,9 +137,20 @@ select,
 body {
   background-color: var(--color-background);
   color: var(--color-foreground);
+  overflow-x: clip;
   -webkit-tap-highlight-color: transparent;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+/* Hide scrollbars on horizontal chip strips while preserving touch scroll */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 @media print {
@@ -147,44 +159,44 @@ body {
     margin: 12mm 10mm;
   }
 
-  body {
-    background: #ffffff !important;
-    color: #09090b !important;
+  html body {
+    background: #ffffff;
+    color: #09090b;
   }
 
-  /* Hide app chrome during print */
-  header,
-  nav,
-  footer,
-  button,
-  .no-print,
-  [role="dialog"] > button {
-    display: none !important;
+  html body header,
+  html body nav,
+  html body footer,
+  html body button,
+  html body .no-print,
+  html body [role="dialog"] > button {
+    display: none;
   }
 
-  /* Make dialog content full width and unconstrained */
-  [role="dialog"] {
-    position: static !important;
-    inset: auto !important;
-    transform: none !important;
-    max-width: 100% !important;
-    max-height: none !important;
-    border: none !important;
-    box-shadow: none !important;
-    padding: 0 !important;
-    margin: 0 !important;
-    background: transparent !important;
+  html body [role="dialog"][data-state="open"] {
+    position: static;
+    inset: auto;
+    transform: none;
+    width: 100%;
+    max-width: 100%;
+    max-height: none;
+    border: none;
+    box-shadow: none;
+    padding: 0;
+    margin: 0;
+    background: transparent;
+    overflow: visible;
   }
 
-  .printable-document {
-    max-width: 100% !important;
-    margin: 0 !important;
-    padding: 0 !important;
+  html body .printable-document {
+    max-width: 100%;
+    margin: 0;
+    padding: 0;
   }
 
-  * {
-    -webkit-print-color-adjust: exact !important;
-    print-color-adjust: exact !important;
+  html body * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 }
 
@@ -206,4 +218,3 @@ body {
 .animate-marquee:hover {
   animation-play-state: paused;
 }
-

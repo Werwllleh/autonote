@@ -20,39 +20,34 @@ function isMobileDevice(): boolean {
 }
 
 export function PwaInstallPrompt() {
-  const [isMobile, setIsMobile] = useState(false)
+  const [isMobile] = useState(() => isMobileDevice())
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null)
-  const [isStandalone, setIsStandalone] = useState(false)
+  const [isStandalone] = useState(() => {
+    if (typeof window === "undefined") return false
+    return (
+      window.matchMedia("(display-mode: standalone)").matches ||
+      (window.navigator as unknown as { standalone?: boolean }).standalone === true
+    )
+  })
   const [isVisible, setIsVisible] = useState(false)
   const [showGuideModal, setShowGuideModal] = useState(false)
-  const [isIOS, setIsIOS] = useState(false)
+  const [isIOS] = useState(() => {
+    if (typeof window === "undefined") return false
+    const ua = window.navigator.userAgent.toLowerCase()
+    return (
+      /iphone|ipad|ipod/.test(ua) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
+    )
+  })
   const [isInstalled, setIsInstalled] = useState(false)
 
   useEffect(() => {
-    // 0. Only show on mobile devices (smartphones and tablets)
-    if (!isMobileDevice()) {
-      return
-    }
-    setIsMobile(true)
-
-    // 1. Check if app is already running in standalone PWA mode
-    const checkStandalone = () => {
-      const isStandaloneMode =
-        window.matchMedia("(display-mode: standalone)").matches ||
-        (window.navigator as unknown as { standalone?: boolean }).standalone === true
-      setIsStandalone(isStandaloneMode)
-      return isStandaloneMode
-    }
-
-    if (checkStandalone()) {
+    if (!isMobile || isStandalone) {
       return
     }
 
-    // 2. Platform detection
     const ua = window.navigator.userAgent.toLowerCase()
-    const ios = /iphone|ipad|ipod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
     const android = /android/.test(ua)
-    setIsIOS(ios)
 
     // 3. Check dismissal in localStorage (expires after 3 days)
     const dismissedTime = localStorage.getItem("autonotes_pwa_prompt_dismissed")
@@ -80,7 +75,7 @@ export function PwaInstallPrompt() {
 
     // If mobile user visits and prompt is not dismissed, show after 2.5 seconds
     let timer: ReturnType<typeof setTimeout> | undefined
-    if ((android || ios) && !isDismissed) {
+    if ((android || isIOS) && !isDismissed) {
       timer = setTimeout(() => {
         setIsVisible(true)
       }, 2500)
@@ -91,7 +86,7 @@ export function PwaInstallPrompt() {
       window.removeEventListener("appinstalled", handleAppInstalled)
       if (timer) clearTimeout(timer)
     }
-  }, [])
+  }, [isMobile, isStandalone, isIOS])
 
   const handleDismiss = () => {
     setIsVisible(false)
@@ -108,7 +103,7 @@ export function PwaInstallPrompt() {
           setIsInstalled(true)
         }
         setDeferredPrompt(null)
-      } catch (err) {
+      } catch {
         // Fallback to guide modal if prompt fails
         setShowGuideModal(true)
       }
@@ -132,7 +127,7 @@ export function PwaInstallPrompt() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 50, scale: 0.95 }}
             transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-            className="fixed bottom-5 left-4 right-4 sm:left-auto sm:right-6 sm:w-[420px] z-50"
+            className="fixed bottom-20 left-3 right-3 sm:bottom-6 sm:left-auto sm:right-6 sm:w-[400px] z-30"
           >
             <div className="relative overflow-hidden rounded-3xl border border-slate-200/90 bg-white/95 p-4 sm:p-5 shadow-[0_16px_40px_rgba(0,0,0,0.12)] backdrop-blur-xl">
               

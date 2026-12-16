@@ -50,6 +50,7 @@ export function InstallPartDialog({
   const [mileage, setMileage] = useState(currentMileage ? String(currentMileage) : "")
   const [workType, setWorkType] = useState<"self" | "service">("self")
   const [laborCost, setLaborCost] = useState("")
+  const [serviceName, setServiceName] = useState("")
   const [categoryId, setCategoryId] = useState("")
   const [description, setDescription] = useState(`Установка со склада: ${part.name}`)
 
@@ -83,6 +84,7 @@ export function InstallPartDialog({
       setMileage(currentMileage ? String(currentMileage) : "")
       setWorkType("self")
       setLaborCost("")
+      setServiceName("")
       setCategoryId(defaultCategoryId)
       setDescription(`Установка со склада: ${part.name}`)
     }
@@ -107,6 +109,10 @@ export function InstallPartDialog({
         mileage: mileage ? Number(mileage) : undefined,
         description: description.trim() || `Установка со склада: ${part.name}`,
         laborCost: laborNum > 0 ? laborNum : undefined,
+        serviceName:
+          workType === "service"
+            ? serviceName.trim() || undefined
+            : "Своими руками",
         parts: [
           {
             article: part.article || undefined,
@@ -147,7 +153,7 @@ export function InstallPartDialog({
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>{trigger || defaultBtn}</DialogTrigger>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md max-sm:!top-auto max-sm:!bottom-0 max-sm:!translate-y-0 max-sm:!translate-x-[-50%] max-sm:rounded-b-none max-sm:rounded-t-2xl">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <div className="flex items-center gap-2">
             <div className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400">
@@ -280,6 +286,17 @@ export function InstallPartDialog({
                     placeholder="Например, 2500"
                     value={laborCost}
                     onChange={(e) => setLaborCost(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="install-service" className="text-xs">
+                    Название СТО (необязательно)
+                  </Label>
+                  <Input
+                    id="install-service"
+                    placeholder="Например: СТО АвтоМастер"
+                    value={serviceName}
+                    onChange={(e) => setServiceName(e.target.value)}
                   />
                 </div>
                 <div className="space-y-1.5">

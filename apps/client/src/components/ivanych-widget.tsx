@@ -20,10 +20,23 @@ import type { Vehicle } from "@/api/vehicles"
 
 interface IvanychWidgetProps {
   vehicle: Vehicle
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
+  hideMobileFab?: boolean
 }
 
-export function IvanychWidget({ vehicle }: IvanychWidgetProps) {
-  const [isOpen, setIsOpen] = useState(false)
+export function IvanychWidget({
+  vehicle,
+  open: controlledOpen,
+  onOpenChange,
+  hideMobileFab = false,
+}: IvanychWidgetProps) {
+  const [internalOpen, setInternalOpen] = useState(false)
+  const isOpen = controlledOpen ?? internalOpen
+  const setIsOpen = (next: boolean) => {
+    setInternalOpen(next)
+    onOpenChange?.(next)
+  }
   const [input, setInput] = useState("")
   const [isExpanded, setIsExpanded] = useState(false)
   const messagesEndRef = useRef<HTMLDivElement>(null)
@@ -102,7 +115,11 @@ export function IvanychWidget({ vehicle }: IvanychWidgetProps) {
     <>
       {/* Floating pulsing trigger button */}
       {!isOpen && (
-        <div className="fixed bottom-20 right-4 sm:bottom-6 sm:right-6 z-40 flex items-center gap-3">
+        <div
+          className={`fixed bottom-6 right-6 z-40 items-center gap-3 ${
+            hideMobileFab ? "hidden sm:flex" : "flex"
+          }`}
+        >
           {/* Speech pill teaser */}
           <button
             type="button"
@@ -143,7 +160,7 @@ export function IvanychWidget({ vehicle }: IvanychWidgetProps) {
         <div
           className={`fixed z-50 flex flex-col bg-card border shadow-2xl transition-all duration-200 overflow-hidden ${
             isExpanded
-              ? "inset-4 sm:inset-10 rounded-2xl"
+              ? "inset-3 sm:inset-10 rounded-2xl"
               : "inset-x-2 bottom-2 top-16 sm:inset-auto sm:bottom-6 sm:right-6 sm:w-[440px] sm:h-[620px] rounded-2xl"
           }`}
         >

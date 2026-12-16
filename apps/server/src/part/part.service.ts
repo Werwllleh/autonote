@@ -4,13 +4,19 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import * as XLSX from 'xlsx';
 import { PrismaService } from '../prisma/prisma.service';
+import { PdfService } from '../pdf/pdf.service';
 import { CreatePartDto } from './dto/create-part.dto';
 import { UpdatePartDto } from './dto/update-part.dto';
+import { ExportPartsDto } from './dto/export-parts.dto';
 
 @Injectable()
 export class PartService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private pdfService: PdfService,
+  ) {}
 
   async findAll(vehicleId: string, userId: string) {
     // Verify vehicle belongs to user
@@ -73,6 +79,68 @@ export class PartService {
         data: { quantity: { decrement: item.quantity } },
       });
     }
+  }
+
+  async exportPartsPdf(dto: ExportPartsDto, userId: string) {
+    const vehicle = await this.prisma.vehicle.findFirst({
+      where: { id: dto.vehicleId, userId },
+      include: { user: { select: { name: true, email: true } } },
+    });
+    if (!vehicle) throw new NotFoundException('Vehicle not found');
+
+    const buffer = await this.pdfService.generatePartsListPdf(
+      vehicle,
+      vehicle.user,
+      dto.items,
+      { includeLocation: dto.includeLocation },
+    );
+
+    const slug = `${vehicle.brand}_${vehicle.model}`
+      .replace(/[^a-zA-Z0-9_-]+/g, '_')
+      .slice(0, 40);
+    const date = new Date().toISOString().slice(0, 10);
+    return {
+      buffer,
+      filename: `parts_${slug}_${date}.pdf`,
+    };
+  }
+
+  async exportPartsXlsx(dto: ExportPartsDto, userId: string) {
+    const vehicle = await this.verifyVehicle(dto.vehicleId, userId);
+
+    const rows = dto.items.map((item, idx) => {
+      const base: Record<string, string | number> = {
+        '№': idx + 1,
+        Название: item.name,
+        Артикул: item.article || '',
+        Количество: item.quantity,
+      };
+      if (dto.includeLocation) {
+        base['Место хранения'] = item.location || '';
+      }
+      return base;
+    });
+
+    const worksheet = XLSX.utils.json_to_sheet(rows);
+    worksheet['!cols'] = dto.includeLocation
+      ? [{ wch: 5 }, { wch: 38 }, { wch: 22 }, { wch: 14 }, { wch: 24 }]
+      : [{ wch: 5 }, { wch: 42 }, { wch: 24 }, { wch: 14 }];
+
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Запчасти');
+    const buffer = XLSX.write(workbook, {
+      type: 'buffer',
+      bookType: 'xlsx',
+    }) as Buffer;
+
+    const slug = `${vehicle.brand}_${vehicle.model}`
+      .replace(/[^a-zA-Z0-9_-]+/g, '_')
+      .slice(0, 40);
+    const date = new Date().toISOString().slice(0, 10);
+    return {
+      buffer,
+      filename: `parts_${slug}_${date}.xlsx`,
+    };
   }
 
   private async verifyVehicle(vehicleId: string, userId: string) {

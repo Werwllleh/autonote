@@ -15,6 +15,7 @@ export interface PublicReportExpense {
   mileage: number | null
   parts: { article?: string; name: string; quantity: number; price: number }[] | null
   laborCost: number | null
+  serviceName?: string | null
   liters: number | null
   pricePerLiter: number | null
   bonuses: number | null

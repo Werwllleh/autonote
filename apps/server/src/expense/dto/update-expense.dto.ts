@@ -79,6 +79,11 @@ export class UpdateExpenseDto {
 
   @IsOptional()
   @ValidateIf((_, value) => value !== null)
+  @IsString()
+  serviceName?: string | null;
+
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null)
   @IsDateString()
   dateFrom?: string | null;
 

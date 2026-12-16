@@ -19,6 +19,7 @@ import { ReportModule } from './report/report.module';
 import { RemindersModule } from './reminders/reminders.module';
 import { AssistantModule } from './assistant/assistant.module';
 import { TireModule } from './tire/tire.module';
+import { PdfModule } from './pdf/pdf.module';
 
 @Module({
   imports: [
@@ -45,6 +46,7 @@ import { TireModule } from './tire/tire.module';
     RemindersModule,
     AssistantModule,
     TireModule,
+    PdfModule,
   ],
 })
 export class AppModule {}
