@@ -32,7 +32,7 @@ const BMW_PINS: BmwPinDef[] = [
   {
     id: "engine",
     zone: "engine",
-    pos: [1.62, 0.96, 0.42],
+    pos: [1.48, 0.96, 0.45],
     labelTop: "ДВС и",
     labelBottom: "Регламент ТО",
     rows: [
@@ -45,7 +45,7 @@ const BMW_PINS: BmwPinDef[] = [
   {
     id: "brakes",
     zone: "brakes",
-    pos: [1.56, 0.36, 0.96],
+    pos: [1.06, 0.58, 0.96],
     labelTop: "Тормоза",
     labelBottom: "и OEM-склад",
     rows: [
@@ -58,7 +58,7 @@ const BMW_PINS: BmwPinDef[] = [
   {
     id: "tires",
     zone: "tires",
-    pos: [-1.35, 0.36, 0.95],
+    pos: [-0.82, 0.56, 0.96],
     labelTop: "Сезонные",
     labelBottom: "шины",
     rows: [
@@ -71,7 +71,7 @@ const BMW_PINS: BmwPinDef[] = [
   {
     id: "passport",
     zone: "passport",
-    pos: [-0.42, 1.38, 0.64],
+    pos: [-0.52, 1.24, 0.72],
     labelTop: "PDF-паспорт",
     labelBottom: "и чеки WebP",
     rows: [
@@ -118,19 +118,19 @@ interface CameraKeyframe {
  */
 const DESKTOP_KEYFRAMES: CameraKeyframe[] = [
   { t: 0.0, pos: [2.85, 1.38, 5.45], lookAt: [0.22, 0.56, 0.0] },
-  { t: 0.055, pos: [4.25, 1.48, 3.85], lookAt: [0.45, 0.52, -0.35] },
-  { t: 0.105, pos: [1.65, 2.25, -4.4], lookAt: [-1.45, 0.25, -14.5] },
-  { t: 0.15, pos: [-0.95, 2.35, -8.8], lookAt: [-2.35, 0.2, -21.5] },
-  { t: 0.205, pos: [-1.35, 2.35, -25.2], lookAt: [-0.35, 1.62, -37.0] },
+  { t: 0.06, pos: [5.4, 1.68, 2.8], lookAt: [2.2, 0.42, -2.5] },
+  { t: 0.115, pos: [3.2, 2.3, -4.8], lookAt: [-1.4, 0.25, -14.8] },
+  { t: 0.155, pos: [-0.85, 2.35, -9.2], lookAt: [-2.25, 0.25, -22.0] },
+  { t: 0.205, pos: [-1.25, 2.35, -25.0], lookAt: [-0.35, 1.62, -37.0] },
   { t: 0.265, pos: [2.85, 2.1, -25.6], lookAt: [2.45, 1.55, -37.0] },
-  { t: 0.34, pos: [3.65, 2.35, -26.4], lookAt: [2.95, 1.5, -37.2] },
-  { t: 0.41, pos: [4.15, 2.0, -28.0], lookAt: [2.5, 1.35, -38.5] },
+  { t: 0.34, pos: [3.65, 2.3, -26.5], lookAt: [2.95, 1.5, -37.2] },
+  { t: 0.415, pos: [3.4, 2.75, -33.5], lookAt: [1.4, 1.0, -47.0] },
   { t: 0.495, pos: [-1.15, 6.25, -49.5], lookAt: [0.2, 0.12, -59.0] },
   { t: 0.545, pos: [3.15, 5.55, -50.2], lookAt: [2.55, 0.12, -59.0] },
-  { t: 0.61, pos: [3.55, 5.3, -51.4], lookAt: [2.75, 0.1, -59.2] },
+  { t: 0.615, pos: [2.6, 6.2, -59.5], lookAt: [1.4, 0.1, -72.0] },
   { t: 0.695, pos: [0.0, 9.2, -73.2], lookAt: [0.0, 0.05, -84.0] },
   { t: 0.745, pos: [4.1, 8.2, -74.0], lookAt: [3.25, 0.05, -84.0] },
-  { t: 0.81, pos: [4.45, 7.6, -75.4], lookAt: [3.3, 0.05, -84.2] },
+  { t: 0.82, pos: [2.1, 5.4, -84.0], lookAt: [1.6, 0.35, -96.0] },
   { t: 0.895, pos: [-0.75, 2.45, -94.2], lookAt: [1.75, 0.75, -106.5] },
   { t: 0.955, pos: [-2.15, 2.35, -98.8], lookAt: [2.85, 2.4, -112.0] },
   { t: 1.0, pos: [-1.45, 2.6, -101.0], lookAt: [3.65, 2.85, -114.5] },
@@ -138,7 +138,7 @@ const DESKTOP_KEYFRAMES: CameraKeyframe[] = [
 
 const MOBILE_KEYFRAMES: CameraKeyframe[] = [
   { t: 0.0, pos: [3.4, 1.72, 6.65], lookAt: [0.0, 0.54, 0.0] },
-  { t: 0.08, pos: [4.4, 1.85, 4.4], lookAt: [0.0, 0.5, -0.5] },
+  { t: 0.08, pos: [4.8, 1.9, 3.6], lookAt: [0.8, 0.45, -2.0] },
   { t: 0.15, pos: [-0.6, 2.7, -9.0], lookAt: [-1.8, 0.2, -21.5] },
   { t: 0.25, pos: [-0.4, 2.6, -24.5], lookAt: [0.0, 1.65, -37.0] },
   { t: 0.42, pos: [0.8, 2.5, -26.0], lookAt: [0.4, 1.55, -37.0] },
@@ -148,6 +148,35 @@ const MOBILE_KEYFRAMES: CameraKeyframe[] = [
   { t: 1.0, pos: [-1.4, 2.7, -99.5], lookAt: [2.4, 2.5, -112.5] },
 ]
 
+/**
+ * C1-continuous time-parameterized Catmull-Rom cubic Hermite interpolation:
+ * Zero velocity stops, zero sharp corners between chapters, while staying 100% locked
+ * to every chapter's exact scroll timestamp `t`!
+ */
+function evalCatmull1D(
+  p0: number,
+  p1: number,
+  p2: number,
+  p3: number,
+  t0: number,
+  t1: number,
+  t2: number,
+  t3: number,
+  u: number
+): number {
+  const dt = t2 - t1 || 1
+  const m1 = ((p2 - p0) / (t2 - t0 || 1)) * dt * 0.75
+  const m2 = ((p3 - p1) / (t3 - t1 || 1)) * dt * 0.75
+  const u2 = u * u
+  const u3 = u2 * u
+  return (
+    (2 * u3 - 3 * u2 + 1) * p1 +
+    (u3 - 2 * u2 + u) * m1 +
+    (-2 * u3 + 3 * u2) * p2 +
+    (u3 - u2) * m2
+  )
+}
+
 function sampleKeyframes(
   keyframes: CameraKeyframe[],
   t: number,
@@ -155,25 +184,30 @@ function sampleKeyframes(
   outLook: THREE.Vector3
 ) {
   const clamped = Math.max(0, Math.min(1, t))
+  const last = keyframes.length - 1
   let i = 0
-  while (i < keyframes.length - 2 && clamped > keyframes[i + 1].t) {
+  while (i < last - 1 && clamped > keyframes[i + 1].t) {
     i++
   }
-  const a = keyframes[i]
-  const b = keyframes[i + 1]
-  const span = b.t - a.t || 1
-  const raw = Math.max(0, Math.min(1, (clamped - a.t) / span))
-  const k = raw * raw * (3 - 2 * raw)
+  const k0 = keyframes[Math.max(0, i - 1)]
+  const k1 = keyframes[i]
+  const k2 = keyframes[Math.min(last, i + 1)]
+  const k3 = keyframes[Math.min(last, i + 2)]
+
+  const span = k2.t - k1.t || 1
+  const u = Math.max(0, Math.min(1, (clamped - k1.t) / span))
+  const t0 = i === 0 ? k1.t - span : k0.t
+  const t3 = i + 1 >= last ? k2.t + span : k3.t
 
   outPos.set(
-    a.pos[0] + (b.pos[0] - a.pos[0]) * k,
-    a.pos[1] + (b.pos[1] - a.pos[1]) * k,
-    a.pos[2] + (b.pos[2] - a.pos[2]) * k
+    evalCatmull1D(k0.pos[0], k1.pos[0], k2.pos[0], k3.pos[0], t0, k1.t, k2.t, t3, u),
+    evalCatmull1D(k0.pos[1], k1.pos[1], k2.pos[1], k3.pos[1], t0, k1.t, k2.t, t3, u),
+    evalCatmull1D(k0.pos[2], k1.pos[2], k2.pos[2], k3.pos[2], t0, k1.t, k2.t, t3, u)
   )
   outLook.set(
-    a.lookAt[0] + (b.lookAt[0] - a.lookAt[0]) * k,
-    a.lookAt[1] + (b.lookAt[1] - a.lookAt[1]) * k,
-    a.lookAt[2] + (b.lookAt[2] - a.lookAt[2]) * k
+    evalCatmull1D(k0.lookAt[0], k1.lookAt[0], k2.lookAt[0], k3.lookAt[0], t0, k1.t, k2.t, t3, u),
+    evalCatmull1D(k0.lookAt[1], k1.lookAt[1], k2.lookAt[1], k3.lookAt[1], t0, k1.t, k2.t, t3, u),
+    evalCatmull1D(k0.lookAt[2], k1.lookAt[2], k2.lookAt[2], k3.lookAt[2], t0, k1.t, k2.t, t3, u)
   )
 }
 
@@ -240,7 +274,7 @@ export function HeroCar3D({ scrollContainerRef, activeChapter }: HeroCar3DProps)
 
     const scene = new THREE.Scene()
     scene.background = new THREE.Color(0x040736)
-    scene.fog = new THREE.Fog(0x040736, 8.5, 42.0)
+    scene.fog = new THREE.Fog(0x040736, 9.5, 31.0)
 
     const camera = new THREE.PerspectiveCamera(
       isMobile ? 48 : 37,
@@ -271,9 +305,9 @@ export function HeroCar3D({ scrollContainerRef, activeChapter }: HeroCar3DProps)
         composer.addPass(new RenderPass(scene, camera))
         bloomPass = new UnrealBloomPass(
           new THREE.Vector2(host.clientWidth, host.clientHeight),
-          0.55, // strength: crisp neon halo without washing out razor-thin lines
-          0.42, // radius
-          0.46 // threshold
+          0.34, // refined neon glow: zero white-out blowout on thin CAD lines!
+          0.28, // crisp tight halo radius
+          0.66 // only bright traveling pulses bloom softly
         )
         composer.addPass(bloomPass)
         composer.addPass(new OutputPass())
@@ -326,12 +360,13 @@ export function HeroCar3D({ scrollContainerRef, activeChapter }: HeroCar3DProps)
 
         const targetLen = 4.85
         const maxHorizontal = Math.max(rawSize.x, rawSize.z) || 1
-        wrapper.scale.setScalar(targetLen / maxHorizontal)
+        // 97.5% inner depth-occluder: hides ALL far-side lines cleanly while NEVER clipping near-side CAD curves!
+        wrapper.scale.setScalar((targetLen / maxHorizontal) * 0.975)
         wrapper.updateMatrixWorld(true)
 
         const normBox = new THREE.Box3().setFromObject(wrapper)
         const normCenter = normBox.getCenter(new THREE.Vector3())
-        wrapper.position.set(-normCenter.x, -normBox.min.y, -normCenter.z)
+        wrapper.position.set(-normCenter.x, -normBox.min.y + 0.015, -normCenter.z)
 
         model.traverse((obj) => {
           if (obj instanceof THREE.Mesh) {
@@ -421,9 +456,9 @@ export function HeroCar3D({ scrollContainerRef, activeChapter }: HeroCar3DProps)
         elapsedSec += dt
       }
 
-      // Smooth damped camera scroll & subtle cursor parallax
+      // Silky camera follow paired with Lenis inertia (zero sluggish double-lag!)
       currentScroll +=
-        (targetScroll - currentScroll) * (prefersReducedMotion ? 1 : Math.min(1, dt * 6.5))
+        (targetScroll - currentScroll) * (prefersReducedMotion ? 1 : Math.min(1, dt * 10.5))
       smoothMouseX += (mouseX - smoothMouseX) * Math.min(1, dt * 4.5)
       smoothMouseY += (mouseY - smoothMouseY) * Math.min(1, dt * 4.5)
 
@@ -727,7 +762,7 @@ export function HeroCar3D({ scrollContainerRef, activeChapter }: HeroCar3DProps)
                     />
                   </button>
 
-                  <div className="ml-2.5 text-[12px] font-light leading-[1.2] text-white/90 drop-shadow-sm whitespace-nowrap select-none">
+                  <div className="ml-2.5 text-[12px] font-light leading-[1.22] text-white/92 drop-shadow-[0_2px_10px_rgba(3,5,32,0.95)] whitespace-nowrap select-none">
                     <div>{pin.labelTop}</div>
                     <div>{pin.labelBottom}</div>
                   </div>
