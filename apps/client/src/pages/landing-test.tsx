@@ -11,10 +11,13 @@ import {
   Disc,
   ExternalLink,
   FileText,
+  Gauge,
   Plus,
   QrCode,
+  ShieldCheck,
   Smartphone,
   WifiOff,
+  Wrench,
   X,
 } from "lucide-react"
 import { useAuthStore } from "@/lib/auth-store"
@@ -22,6 +25,7 @@ import { BrandLogo } from "@/components/brand-logo"
 import { MadarHeader } from "@/components/landing/madar-header"
 import { HeroCar3D } from "@/components/landing/hero-car-3d"
 import { IvanychTerminal } from "@/components/landing/ivanych-terminal"
+import { FlickerText } from "@/components/landing/flicker-text"
 import {
   BATTLE_COMPARISON,
   BRAND_CARDS,
@@ -30,106 +34,227 @@ import {
   KEY_FIGURES,
 } from "@/components/landing/landing-data"
 
+function clamp01(v: number): number {
+  return v < 0 ? 0 : v > 1 ? 1 : v
+}
+
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = clamp01((x - edge0) / (edge1 - edge0 || 1))
+  return t * t * (3 - 2 * t)
+}
+
 export function LandingTestPage() {
   const isAuthed = useAuthStore((s) => !!s.accessToken)
-  // 0 = Hero BMW, 1 = Statement, 2..5 = Chapters 01..04
-  const [activeStage, setActiveStage] = useState<number>(0)
-  const [statementVisible, setStatementVisible] = useState<boolean>(false)
+  // 0 = Hero/Statement, 1..4 = Chapters 01..04
+  const [activeChapter, setActiveChapter] = useState<number>(0)
+  // Which card is active in Chapter 01's 2-card stacked wipe (0 or 1)
+  const [ch1SubCard, setCh1SubCard] = useState<number>(0)
+  // Reveal flags for kinetic Madar FlickerText titles & statement
+  const [revealed, setRevealed] = useState({
+    statement: false,
+    ch1: false,
+    ch2: false,
+    ch3: false,
+    ch4: false,
+    brands: false,
+  })
   const [isLightHeader, setIsLightHeader] = useState<boolean>(false)
   const [activeCaseIdx, setActiveCaseIdx] = useState<number>(0)
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0)
 
   const heroScrollRef = useRef<HTMLElement>(null)
-  const stageRefs = useRef<Array<HTMLElement | null>>([])
-  const slideContentRefs = useRef<Array<HTMLDivElement | null>>([])
-  const slideCrestRefs = useRef<Array<SVGSVGElement | null>>([])
+  const brandsHeadingRef = useRef<HTMLDivElement>(null)
+
+  // Direct DOM refs for 60fps Lenis-synced Madar clip-path curtains & chapter titles (zero React re-renders!)
+  const ch1TitleRef = useRef<HTMLDivElement>(null)
+  const ch2TitleRef = useRef<HTMLDivElement>(null)
+  const ch3TitleRef = useRef<HTMLDivElement>(null)
+  const ch4TitleRef = useRef<HTMLDivElement>(null)
+  const card1ARef = useRef<HTMLElement>(null)
+  const card1AInnerRef = useRef<HTMLDivElement>(null)
+  const card1BRef = useRef<HTMLElement>(null)
+  const ch1RailRef = useRef<HTMLDivElement>(null)
+  const card2Ref = useRef<HTMLElement>(null)
+  const card3Ref = useRef<HTMLElement>(null)
+  const card4Ref = useRef<HTMLElement>(null)
+
   const parallaxSectionRefs = useRef<Array<HTMLElement | null>>([])
   const parallaxImgRefs = useRef<Array<HTMLImageElement | null>>([])
   const lightSectionRefs = useRef<Array<HTMLElement | null>>([])
-  const lastStageRef = useRef<number>(0)
-  const lenisRef = useRef<Lenis | null>(null)
+  const lastChapterRef = useRef<number>(0)
+  const lastCh1SubRef = useRef<number>(0)
+  const revealedRef = useRef({
+    statement: false,
+    ch1: false,
+    ch2: false,
+    ch3: false,
+    ch4: false,
+    brands: false,
+  })
 
   useEffect(() => {
     document.documentElement.classList.remove("dark")
   }, [])
 
-  // Single unified rAF loop: Lenis smooth scroll + rolling-wave slide takeover + HD background parallax
-  // Zero React re-renders during scroll = locked 60fps on integrated GPU & mobile!
+  // Unified Lenis rAF loop:
+  // 1) Syncs active chapter badge (01..04) & kinetic text reveals
+  // 2) Drives Madar's exact clip-path: inset(100% 0 0 0) -> inset(0 0 0 0) + scale(1.05 -> 1) curtains at 60fps
+  // 3) Drives HD full-bleed background parallax on Key Figures, Cases, Footer
   useEffect(() => {
     const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches
 
     let lenis: Lenis | null = null
     if (!prefersReduced) {
       lenis = new Lenis({
-        duration: 1.2,
+        duration: 1.25,
         easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
         smoothWheel: true,
         touchMultiplier: 1.35,
       })
-      lenisRef.current = lenis
+    }
+
+    const applyCurtain = (el: HTMLElement | null, p: number) => {
+      if (!el) return
+      const insetTop = ((1 - p) * 100).toFixed(2)
+      const scale = (1 + (1 - p) * 0.045).toFixed(4)
+      el.style.clipPath = `inset(${insetTop}% 0% 0% 0%)`
+      el.style.transform = `scale(${scale})`
+      el.style.pointerEvents = p > 0.2 ? "auto" : "none"
+    }
+
+    const resetCurtain = (el: HTMLElement | null) => {
+      if (!el) return
+      el.style.clipPath = "none"
+      el.style.transform = "none"
+      el.style.pointerEvents = "auto"
+    }
+
+    const applyTitleFadeOut = (el: HTMLElement | null, outProgress: number) => {
+      if (!el) return
+      const vis = 1 - clamp01(outProgress)
+      el.style.opacity = vis.toFixed(3)
+      el.style.transform = `translate3d(0, ${(-outProgress * 28).toFixed(1)}px, 0)`
+    }
+
+    const resetTitle = (el: HTMLElement | null) => {
+      if (!el) return
+      el.style.opacity = "1"
+      el.style.transform = "none"
     }
 
     let rafId = 0
     const updateScrollEffects = () => {
       const vh = Math.max(1, window.innerHeight)
       const isDesktop = window.innerWidth >= 1024
+      const heroEl = heroScrollRef.current
 
-      // 0. Deterministic active stage (works smoothly scrolling down AND up over stacked slides)
-      let nextStage = 0
-      for (let s = 5; s >= 0; s--) {
-        const slot = stageRefs.current[s]
-        if (slot && slot.getBoundingClientRect().top <= vh * 0.55) {
-          nextStage = s
-          break
+      if (heroEl) {
+        const rect = heroEl.getBoundingClientRect()
+        const maxScroll = Math.max(1, heroEl.offsetHeight - vh)
+        // Normalized 0..1 progress matching HeroCar3D DESKTOP_KEYFRAMES 1:1
+        const t = clamp01(-rect.top / maxScroll)
+
+        // Active bottom-left badge 01..04 synced to 1200svh (maxScroll = 1100svh) chapter boundaries
+        const nextChapter =
+          t < 0.175 ? 0 : t < 0.45 ? 1 : t < 0.65 ? 2 : t < 0.85 ? 3 : 4
+        if (nextChapter !== lastChapterRef.current) {
+          lastChapterRef.current = nextChapter
+          setActiveChapter(nextChapter)
         }
-      }
-      if (nextStage !== lastStageRef.current) {
-        lastStageRef.current = nextStage
-        setActiveStage(nextStage)
-        if (nextStage >= 1) setStatementVisible(true)
-      }
 
-      // 1. True "Wave rolling over previous card" effect on desktop 4-slide sticky stack (stages 2..5)
-      if (isDesktop && !prefersReduced) {
-        for (let idx = 0; idx < 3; idx++) {
-          const nextSlot = stageRefs.current[idx + 3] // slot of Slide idx+2
-          const curInner = slideContentRefs.current[idx]
-          const crestSvg = slideCrestRefs.current[idx]
-          if (!nextSlot || !curInner) continue
-
-          const nextTop = nextSlot.getBoundingClientRect().top
-          // Overlap goes 0 -> 1 as incoming slide rolls from bottom of viewport up over pinned previous card
-          const raw = Math.max(0, Math.min(1, 1 - nextTop / vh))
-          const wave = raw * raw * (3 - 2 * raw)
-          curInner.style.opacity = String((1 - wave * 0.86).toFixed(3))
-          curInner.style.transform = `translate3d(0, ${(-wave * 42).toFixed(1)}px, 0) scale(${(
-            1 -
-            wave * 0.05
-          ).toFixed(4)})`
-
-          // Sweeping wave crest arcs gracefully along the top edge mid-roll and flattens cleanly to 0px at top
-          if (crestSvg) {
-            const crest = Math.sin(raw * Math.PI)
-            crestSvg.style.transform = `scaleY(${crest.toFixed(4)})`
-            crestSvg.style.opacity = crest > 0.01 ? "1" : "0"
+        // Trigger kinetic FlickerText reveals once as each stage arrives
+        let changed = false
+        const r = revealedRef.current
+        if (!r.statement && t > 0.065) {
+          r.statement = true
+          changed = true
+        }
+        if (!r.ch1 && t > 0.17) {
+          r.ch1 = true
+          changed = true
+        }
+        if (!r.ch2 && t > 0.45) {
+          r.ch2 = true
+          changed = true
+        }
+        if (!r.ch3 && t > 0.65) {
+          r.ch3 = true
+          changed = true
+        }
+        if (!r.ch4 && t > 0.85) {
+          r.ch4 = true
+          changed = true
+        }
+        if (brandsHeadingRef.current && !r.brands) {
+          const bTop = brandsHeadingRef.current.getBoundingClientRect().top
+          if (bTop < vh * 0.88) {
+            r.brands = true
+            changed = true
           }
         }
-      } else {
-        for (let idx = 0; idx < 3; idx++) {
-          const curInner = slideContentRefs.current[idx]
-          const crestSvg = slideCrestRefs.current[idx]
-          if (curInner) {
-            curInner.style.opacity = "1"
-            curInner.style.transform = "none"
+        if (changed) {
+          setRevealed({ ...r })
+        }
+
+        // Desktop Madar bottom-to-top glass curtain wipes locked strictly INSIDE each chapter's sticky window!
+        // Total height = 1200svh, maxScroll = 1100svh:
+        //   Ch1 sticky: t = 0.182..0.382 | Ch2 sticky: t = 0.473..0.582
+        //   Ch3 sticky: t = 0.673..0.782 | Ch4 sticky: t = 0.873..1.000
+        if (isDesktop && !prefersReduced) {
+          // Chapter 01: Title fades (0.225..0.252) -> Card 1A wipes in (0.235..0.28) -> Card 1B wipes OVER 1A (0.312..0.352)
+          const p1A = smoothstep(0.235, 0.28, t)
+          const p1B = smoothstep(0.312, 0.352, t)
+          applyTitleFadeOut(ch1TitleRef.current, smoothstep(0.225, 0.255, t))
+          applyCurtain(card1ARef.current, p1A)
+          applyCurtain(card1BRef.current, p1B)
+
+          if (card1AInnerRef.current) {
+            card1AInnerRef.current.style.opacity = (1 - p1B * 0.88).toFixed(3)
+            card1AInnerRef.current.style.transform = `translate3d(0, ${(-p1B * 2.5).toFixed(2)}svh, 0)`
           }
-          if (crestSvg) {
-            crestSvg.style.transform = "scaleY(0)"
-            crestSvg.style.opacity = "0"
+          if (ch1RailRef.current) {
+            const railVis = p1A * (1 - smoothstep(0.375, 0.405, t))
+            ch1RailRef.current.style.opacity = railVis.toFixed(3)
+          }
+
+          const nextSub = p1B > 0.45 ? 1 : 0
+          if (nextSub !== lastCh1SubRef.current) {
+            lastCh1SubRef.current = nextSub
+            setCh1SubCard(nextSub)
+          }
+
+          // Chapter 02: Title fades (0.505..0.532) -> Card 2 wipes in (0.515..0.555) & dwells pinned until 0.582
+          const p2 = smoothstep(0.515, 0.555, t)
+          applyTitleFadeOut(ch2TitleRef.current, smoothstep(0.505, 0.532, t))
+          applyCurtain(card2Ref.current, p2)
+
+          // Chapter 03: Title fades (0.705..0.732) -> Card 3 wipes in (0.715..0.755) & dwells pinned until 0.782
+          const p3 = smoothstep(0.715, 0.755, t)
+          applyTitleFadeOut(ch3TitleRef.current, smoothstep(0.705, 0.732, t))
+          applyCurtain(card3Ref.current, p3)
+
+          // Chapter 04: Title fades (0.910..0.935) -> Card 4 wipes in (0.920..0.962) & dwells pinned until 1.000
+          const p4 = smoothstep(0.92, 0.962, t)
+          applyTitleFadeOut(ch4TitleRef.current, smoothstep(0.91, 0.935, t))
+          applyCurtain(card4Ref.current, p4)
+        } else {
+          resetTitle(ch1TitleRef.current)
+          resetTitle(ch2TitleRef.current)
+          resetTitle(ch3TitleRef.current)
+          resetTitle(ch4TitleRef.current)
+          resetCurtain(card1ARef.current)
+          resetCurtain(card1BRef.current)
+          resetCurtain(card2Ref.current)
+          resetCurtain(card3Ref.current)
+          resetCurtain(card4Ref.current)
+          if (card1AInnerRef.current) {
+            card1AInnerRef.current.style.opacity = "1"
+            card1AInnerRef.current.style.transform = "none"
           }
         }
       }
 
-      // 2. Smooth scroll parallax motion on full-bleed HD section backgrounds (Key Figures, Cases, Footer)
+      // Smooth scroll parallax motion on full-bleed HD section backgrounds (Key Figures, Cases, Footer)
       if (!prefersReduced) {
         const range = isDesktop ? 96 : 42
         for (let i = 0; i < 3; i++) {
@@ -138,7 +263,6 @@ export function LandingTestPage() {
           if (!sec || !img) continue
           const rect = sec.getBoundingClientRect()
           if (rect.bottom < -120 || rect.top > vh + 120) continue
-          // Progress -1 (entering bottom) -> +1 (leaving top)
           const centerDelta = (rect.top + rect.height * 0.5 - vh * 0.5) / (vh + rect.height)
           const shiftY = -centerDelta * range * 2
           img.style.transform = `translate3d(0, ${shiftY.toFixed(1)}px, 0) scale(1.16)`
@@ -155,7 +279,9 @@ export function LandingTestPage() {
 
     // Smooth anchor links via Lenis
     const onAnchorClick = (e: MouseEvent) => {
-      const target = (e.target as HTMLElement | null)?.closest('a[href^="#"]') as HTMLAnchorElement | null
+      const target = (e.target as HTMLElement | null)?.closest(
+        'a[href^="#"]'
+      ) as HTMLAnchorElement | null
       if (!target) return
       const hash = target.getAttribute("href")
       if (!hash || hash === "#") return
@@ -163,7 +289,7 @@ export function LandingTestPage() {
       if (!dest) return
       e.preventDefault()
       if (lenis) {
-        lenis.scrollTo(dest as HTMLElement, { offset: -16 })
+        lenis.scrollTo(dest as HTMLElement, { offset: 0 })
       } else {
         dest.scrollIntoView({ behavior: "auto" })
       }
@@ -174,13 +300,14 @@ export function LandingTestPage() {
       document.removeEventListener("click", onAnchorClick)
       window.cancelAnimationFrame(rafId)
       lenis?.destroy()
-      lenisRef.current = null
     }
   }, [])
 
   // Header light/dark theme switching over pure white sections
   useEffect(() => {
-    const lightSections = lightSectionRefs.current.filter((el): el is HTMLElement => el !== null)
+    const lightSections = lightSectionRefs.current.filter(
+      (el): el is HTMLElement => el !== null
+    )
     if (lightSections.length === 0) return
 
     const visibleLight = new Set<Element>()
@@ -201,12 +328,11 @@ export function LandingTestPage() {
 
   const activeCase = CASE_PROJECTS[activeCaseIdx] || CASE_PROJECTS[0]
   const ctaTarget = isAuthed ? "/dashboard" : "/register"
-  const activeChapterNum = activeStage >= 2 ? Math.min(4, activeStage - 1) : 1
 
   return (
     <div
       id="top"
-      className="font-landing min-h-screen bg-[#060A3D] text-white antialiased selection:bg-[#FF5A36] selection:text-white overflow-x-clip"
+      className="font-landing min-h-screen bg-[#040736] text-white antialiased selection:bg-[#FF5A36] selection:text-white overflow-x-clip"
     >
       {/* ================================================================= */}
       {/* 00 / MODULAR TOP-LEFT HEADER (SMOOTH OPEN + CLICK-OUTSIDE CLOSE)  */}
@@ -214,207 +340,275 @@ export function LandingTestPage() {
       <MadarHeader isAuthed={isAuthed} isLightSurface={isLightHeader} />
 
       {/* ================================================================= */}
-      {/* 01 / LONG CINEMATIC 3D WEBGL STAGE: BMW -> 3D CURVES -> 4 SLIDES  */}
+      {/* 01 / CONTINUOUS 1100svh 3D NEON LINE-ART JOURNEY (6 ZONES)        */}
       {/* ================================================================= */}
-      <section ref={heroScrollRef} className="relative bg-[#060A3D] text-white">
-        {/* Sticky 100vw × 100svh Three.js WebGL Viewport */}
+      <section ref={heroScrollRef} className="relative bg-[#040736] text-white">
+        {/* Sticky 100vw × 100svh Three.js WebGL Line-Art Viewport */}
         <div className="sticky top-0 z-0 h-[100svh] w-full overflow-hidden">
-          <HeroCar3D scrollContainerRef={heroScrollRef} activeStage={activeStage} />
+          <HeroCar3D scrollContainerRef={heroScrollRef} activeChapter={activeChapter} />
         </div>
 
-        {/* Scrollable Content Layer floating cleanly over 100vh sticky WebGL */}
+        {/* Scrollable Content Layer synced 1:1 with the 1000svh camera timeline (100svh = 0.10 t) */}
         <div className="relative z-10 -mt-[100svh] pointer-events-none">
-          {/* 1A / HERO OPENING (100svh) + LONG BMW 3D ORBIT RUNWAY */}
-          <div
-            ref={(el) => {
-              stageRefs.current[0] = el
-            }}
-            data-stage="0"
-            className="min-h-[100svh] lg:h-[175svh] w-full"
-          >
-            <div className="flex h-[100svh] w-full flex-col justify-between px-5 pt-20 pb-6 sm:px-8 sm:pt-20 sm:pb-8 lg:px-10">
-              {/* Top-Right Monumental Swiss Display H1 */}
-              <div className="flex flex-col items-start lg:items-end lg:text-right pt-2 sm:pt-3">
-                <h1 className="font-light tracking-[-0.04em] leading-[0.92] text-[46px] sm:text-[72px] md:text-[90px] lg:text-[108px] xl:text-[134px]">
-                  <span className="block text-[#FF5A36]">Цифровой</span>
-                  <span className="block text-white">Гараж</span>
-                  <span className="block text-white">Автомобиля</span>
-                </h1>
-              </div>
+          {/* --------------------------------------------------------------- */}
+          {/* ZONE 0 (t = 0.00..0.10): HERO BMW M5 LINE-ART SILHOUETTE        */}
+          {/* --------------------------------------------------------------- */}
+          <div className="min-h-[100svh] lg:h-[100svh] w-full flex flex-col justify-between px-5 pt-20 pb-6 sm:px-8 sm:pt-20 sm:pb-8 lg:px-10">
+            {/* Top-Right Monumental Swiss Display H1 */}
+            <div className="flex flex-col items-start lg:items-end lg:text-right pt-2 sm:pt-3">
+              <h1 className="font-light tracking-[-0.04em] leading-[0.92] text-[46px] sm:text-[72px] md:text-[90px] lg:text-[108px] xl:text-[134px]">
+                <span className="block text-[#FF5A36]">Цифровой</span>
+                <span className="block text-white">Гараж</span>
+                <span className="block text-white">Автомобиля</span>
+              </h1>
+            </div>
 
-              {/* Bottom-Left Sharp Frosted Glass Intro Card (zero radius, true blur) */}
-              <div className="pointer-events-auto w-full max-w-[460px] xl:max-w-[520px] rounded-none border border-white/10 bg-[#10205A]/28 p-6 sm:p-8 backdrop-blur-2xl flex flex-col justify-between min-h-[210px] sm:min-h-[270px]">
-                <p className="text-[16px] sm:text-[20px] xl:text-[22px] font-light leading-[1.38] tracking-[-0.01em] text-white/95">
-                  Умный онлайн-учёт расходов, электронная сервисная книжка и контроль ТО с личным
-                  AI-механиком Иванычем. Фиксируйте заправки за 2 секунды, находите OEM-запчасти и
-                  сохраняйте чеки навсегда.
-                </p>
+            {/* Bottom-Left Sharp Translucent Frosted Glass Card (glowing neon tracks shine through!) */}
+            <div className="pointer-events-auto w-full max-w-[460px] xl:max-w-[520px] rounded-none border border-white/10 bg-[#0B174D]/34 p-6 sm:p-8 backdrop-blur-2xl flex flex-col justify-between min-h-[210px] sm:min-h-[268px]">
+              <p className="text-[16px] sm:text-[20px] xl:text-[22px] font-light leading-[1.38] tracking-[-0.01em] text-white/95">
+                Умный онлайн-учёт расходов, электронная сервисная книжка и контроль ТО с личным
+                AI-механиком Иванычем. Фиксируйте заправки за 2 секунды, находите OEM-запчасти и
+                сохраняйте чеки навсегда.
+              </p>
 
-                <div className="mt-8 flex items-center justify-between gap-3">
-                  <span className="font-mono text-[11px] uppercase tracking-widest text-white/60">
-                    Иваныч онлайн · 100+ марок
-                  </span>
-                  <a
-                    href="#statement"
-                    aria-label="Листать далее"
-                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[3px] border border-white/20 bg-white/8 text-white hover:bg-white/16 transition-colors"
-                  >
-                    <ArrowDown className="h-4 w-4" />
-                  </a>
-                </div>
+              <div className="mt-8 flex items-center justify-between gap-3">
+                <span className="font-mono text-[11px] uppercase tracking-widest text-white/60">
+                  Иваныч онлайн · 100+ марок
+                </span>
+                <a
+                  href="#statement"
+                  aria-label="Листать далее"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[3px] border border-white/20 bg-white/8 text-white hover:bg-white/16 transition-colors"
+                >
+                  <ArrowDown className="h-4 w-4" />
+                </a>
               </div>
             </div>
           </div>
 
-          {/* 1B / FLOATING EDITORIAL STATEMENT OVER 3D CURVES */}
+          {/* --------------------------------------------------------------- */}
+          {/* ZONE 1 (t = 0.10..0.20): STATEMENT OVER S-CURVE NEON HIGHWAY    */}
+          {/* --------------------------------------------------------------- */}
           <div
             id="statement"
-            ref={(el) => {
-              stageRefs.current[1] = el
-            }}
-            data-stage="1"
-            className="scroll-mt-8 flex min-h-[95svh] lg:min-h-[125svh] w-full items-center px-5 py-20 sm:px-8 lg:px-10"
+            className="flex min-h-[85svh] lg:h-[100svh] w-full items-center px-5 py-20 sm:px-8 lg:px-10"
           >
-            <div
-              className={`w-full lg:ml-auto lg:w-[50vw] lg:pr-10 transition-all duration-1000 ease-out motion-reduce:transition-none ${
-                statementVisible ? "opacity-100 translate-y-0" : "opacity-25 translate-y-8"
-              }`}
-            >
+            <div className="w-full lg:ml-auto lg:w-[50vw] lg:pr-10">
               <div className="text-xs sm:text-sm font-normal tracking-wide text-white/80">
                 Единая платформа владения автомобилем
               </div>
               <div className="mt-4 h-px w-full bg-white/20" />
-              <p className="mt-8 text-2xl sm:text-4xl lg:text-[40px] xl:text-[48px] font-light leading-[1.2] tracking-[-0.025em] text-white">
-                AutoNotes объединяет бортовой журнал, регламент ТО 100+ марок, оцифровку чеков в
-                WebP, гаражный склад запчастей и AI-механика Иваныча. Переведите обслуживание авто в
-                цифру за 30 секунд — без таблиц, блокнотов и переплат в сервисах.
+              <p className="mt-8 text-2xl sm:text-4xl lg:text-[38px] xl:text-[46px] font-light leading-[1.2] tracking-[-0.025em] text-white">
+                <FlickerText
+                  mode="words"
+                  active={revealed.statement}
+                  text="AutoNotes объединяет бортовой журнал, регламент ТО 100+ марок, оцифровку чеков в WebP, гаражный склад запчастей и AI-механика Иваныча. Переведите обслуживание авто в цифру за 30 секунд — без таблиц, блокнотов и переплат в сервисах."
+                />
               </p>
             </div>
           </div>
 
-          {/* 1C / FULL-HEIGHT RIGHT-HALF WAVE ROLL-OVER CHAPTER STACK */}
-          <div id="capabilities" className="relative w-full">
-            {/* Desktop vertical 4-segment progress rail anchored beside the 50vw glass column */}
-            <div
-              aria-hidden="true"
-              className="hidden lg:block pointer-events-none absolute top-0 bottom-0 left-[calc(50vw-24px)] z-50"
-            >
-              <div className="sticky top-6 flex h-44 flex-col gap-2">
-                {[1, 2, 3, 4].map((num) => (
+          {/* --------------------------------------------------------------- */}
+          {/* ZONE 2: CHAPTER 01 / 04 (height 320svh -> sticky t = 0.182..0.382) */}
+          <div id="capabilities" className="relative w-full lg:h-[320svh]">
+            {/* Desktop Sticky Right-Half 2-Card Deck (Card 1A -> Card 1B clip-path wipe!) */}
+            <div className="lg:sticky lg:top-0 lg:h-[100svh] w-full pointer-events-none">
+              {/* Chapter 01 Intro Title on Left (fades cleanly before waves slide left during Cards 1A/1B!) */}
+              <div
+                ref={ch1TitleRef}
+                className="px-5 pt-16 pb-8 sm:px-8 lg:px-10 lg:py-0 lg:absolute lg:inset-y-0 lg:left-0 lg:flex lg:w-[46vw] lg:items-center will-change-transform"
+              >
+                <div>
+                  <div className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#FF5A36] mb-3 lg:hidden">
+                    01 / 04 · AI-МЕХАНИК
+                  </div>
+                  <h2 className="font-light tracking-[-0.04em] leading-[0.98] text-[40px] sm:text-[62px] lg:text-[68px] xl:text-[96px] text-white">
+                    <FlickerText
+                      mode="chars"
+                      active={revealed.ch1}
+                      text={"AI-механик\nИваныч"}
+                    />
+                  </h2>
+                </div>
+              </div>
+
+              {/* Vertical 2-segment coral progress rail beside the right-half glass panel (frame_012!) */}
+              <div
+                ref={ch1RailRef}
+                aria-hidden="true"
+                style={{ opacity: 0 }}
+                className="hidden lg:flex pointer-events-none absolute top-6 left-[calc(50vw-20px)] z-40 h-28 flex-col gap-2 transition-opacity duration-300"
+              >
+                {[0, 1].map((idx) => (
                   <div
-                    key={num}
+                    key={idx}
                     className={`w-[2px] flex-1 transition-colors duration-300 ${
-                      activeChapterNum === num ? "bg-[#FF5A36]" : "bg-white/20"
+                      ch1SubCard === idx ? "bg-[#FF5A36]" : "bg-white/20"
                     }`}
                   />
                 ))}
               </div>
-            </div>
 
-            {/* SLIDE 01: AI-МЕХАНИК ИВАНЫЧ (stays pinned while Slide 02 rolls over it) */}
-            <div
-              id="chapter-ivanych"
-              ref={(el) => {
-                stageRefs.current[2] = el
-              }}
-              data-stage="2"
-              className="relative z-10 lg:h-[225svh] w-full"
-            >
-              <article className="pointer-events-auto lg:sticky lg:top-0 lg:ml-auto lg:w-[50vw] lg:h-[100svh] overflow-hidden rounded-none border-t lg:border-t-0 lg:border-l border-white/10 bg-[#0E1E59]/50 backdrop-blur-2xl">
-                <div
-                  ref={(el) => {
-                    slideContentRefs.current[0] = el
-                  }}
-                  className="h-full w-full px-5 py-10 sm:px-8 sm:py-12 lg:px-10 xl:px-14 lg:py-10 flex flex-col justify-between will-change-transform"
+              {/* Right-Half Pinned Glass Deck (Card 1A + Card 1B stacked via clip-path on Desktop, stacked vertically on Mobile) */}
+              <div className="relative lg:absolute lg:top-0 lg:right-0 lg:w-[50vw] lg:h-[100svh] space-y-6 lg:space-y-0 px-0">
+                {/* CARD 1A: AI-МЕХАНИК ИВАНЫЧ В РЕАЛЬНОМ ВРЕМЕНИ */}
+                <article
+                  ref={card1ARef}
+                  className="pointer-events-auto lg:absolute lg:inset-0 overflow-hidden rounded-none border-t lg:border-t-0 lg:border-l border-white/12 bg-[#0A164E]/56 backdrop-blur-2xl will-change-transform"
                 >
-                  <div className="pt-2">
-                    <div className="font-mono text-[11px] uppercase tracking-widest text-[#FF5A36] mb-2 lg:hidden">
-                      01 / 04 · AI-МЕХАНИК
+                  <div
+                    ref={card1AInnerRef}
+                    className="h-full w-full px-5 py-8 sm:px-8 sm:py-10 lg:px-10 xl:px-14 lg:py-7 xl:py-10 flex flex-col justify-between gap-4 will-change-transform"
+                  >
+                    <div>
+                      <h3 className="text-2xl sm:text-3xl lg:text-[32px] xl:text-[44px] font-light tracking-[-0.03em] leading-[1.08] text-white">
+                        AI-механик Иваныч в реальном времени
+                      </h3>
                     </div>
-                    <h2 className="text-3xl sm:text-4xl xl:text-[52px] font-light tracking-[-0.03em] leading-[1.06] text-white">
-                      AI-механик Иваныч в реальном времени
-                    </h2>
-                  </div>
 
-                  <div className="my-6 lg:my-auto w-full max-w-[660px] mx-auto">
-                    <IvanychTerminal />
-                  </div>
+                    <div className="w-full max-w-[660px] mx-auto">
+                      <IvanychTerminal />
+                    </div>
 
-                  <div className="pt-4">
-                    <div className="h-px w-full bg-white/18 mb-5" />
-                    <p className="text-sm sm:text-base xl:text-[18px] font-light leading-[1.48] text-white/85 max-w-2xl">
-                      Иваныч помнит одометр вашего автомобиля, следит за межсервисными интервалами и
-                      подбирает точные OEM-артикулы со ссылками на Autodoc.ru. Запись расхода
-                      занимает 2 секунды — достаточно написать одну фразу в чате.
-                    </p>
-                    <div className="mt-6 flex justify-end">
-                      <Link
-                        to={ctaTarget}
-                        className="inline-flex h-12 min-w-[200px] items-center justify-between gap-4 rounded-[3px] bg-white px-5 text-xs sm:text-sm font-medium text-[#060A3D] hover:bg-[#E1E1ED] transition-colors"
-                      >
-                        <span>Попробовать</span>
-                        <ChevronRight className="h-4 w-4" />
-                      </Link>
+                    <div>
+                      <div className="h-px w-full bg-white/18 mb-4" />
+                      <p className="text-sm sm:text-base xl:text-[17px] font-light leading-[1.45] text-white/85 max-w-2xl">
+                        Иваныч помнит одометр вашего автомобиля, следит за межсервисными интервалами
+                        и подбирает точные OEM-артикулы со ссылками на Autodoc.ru. Запись расхода
+                        занимает 2 секунды — достаточно написать одну фразу в чате.
+                      </p>
+                      <div className="mt-4 xl:mt-6 flex justify-end">
+                        <Link
+                          to={ctaTarget}
+                          className="inline-flex h-11 xl:h-12 min-w-[190px] items-center justify-between gap-4 rounded-[3px] bg-white px-5 text-xs sm:text-sm font-medium text-[#040736] hover:bg-[#E1E1ED] transition-colors"
+                        >
+                          <span>Попробовать</span>
+                          <ChevronRight className="h-4 w-4" />
+                        </Link>
+                      </div>
                     </div>
                   </div>
+                </article>
+
+                {/* CARD 1B: КОНТРОЛЬ РЕГЛАМЕНТА ТО И OEM (wipes smoothly UP over Card 1A via clip-path!) */}
+                <article
+                  ref={card1BRef}
+                  className="pointer-events-auto lg:absolute lg:inset-0 lg:z-20 overflow-hidden rounded-none border-t lg:border-t-0 lg:border-l border-white/14 bg-[#0B1752]/68 backdrop-blur-2xl will-change-transform"
+                >
+                  <div className="h-full w-full px-5 py-8 sm:px-8 sm:py-10 lg:px-10 xl:px-14 lg:py-7 xl:py-10 flex flex-col justify-between gap-4">
+                    <div>
+                      <h3 className="text-2xl sm:text-3xl lg:text-[32px] xl:text-[44px] font-light tracking-[-0.03em] leading-[1.08] text-white">
+                        Контроль регламента ТО и OEM-подбор
+                      </h3>
+                    </div>
+
+                    <div className="my-6 lg:my-auto w-full max-w-[660px] mx-auto space-y-3.5">
+                      <div className="border border-white/14 bg-[#060E3C]/65 backdrop-blur-md p-5 flex items-start gap-4">
+                        <div className="flex h-11 w-11 shrink-0 items-center justify-center bg-[#FF5A36]/15 text-[#FF5A36]">
+                          <Gauge className="h-5 w-5" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-base font-medium text-white">
+                            Умные интервалы по пробегу и времени
+                          </div>
+                          <p className="mt-1 text-xs sm:text-sm font-light leading-relaxed text-white/75">
+                            Система автоматически отслеживает ресурс масла, фильтров, свечей, ГРМ и
+                            тормозной жидкости — предупреждая за 1 000 км до планового визита.
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="border border-white/14 bg-[#060E3C]/65 backdrop-blur-md p-5 flex items-start gap-4">
+                        <div className="flex h-11 w-11 shrink-0 items-center justify-center bg-sky-400/15 text-sky-300">
+                          <Wrench className="h-5 w-5" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-base font-medium text-white">
+                            Проверенные аналоги и допуски производителей
+                          </div>
+                          <p className="mt-1 text-xs sm:text-sm font-light leading-relaxed text-white/75">
+                            Заводские карты ТО для 100+ марок: BMW LL-04, VW 504/507, MB 229.52,
+                            Toyota, Kia/Hyundai, Geely и Chery — с прямыми артикулами MAHLE, MANN и
+                            Brembo.
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="border border-white/14 bg-[#060E3C]/65 backdrop-blur-md p-5 flex items-start gap-4">
+                        <div className="flex h-11 w-11 shrink-0 items-center justify-center bg-emerald-400/15 text-emerald-300">
+                          <ShieldCheck className="h-5 w-5" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-base font-medium text-white">
+                            Защита от навязанных услуг на СТО
+                          </div>
+                          <p className="mt-1 text-xs sm:text-sm font-light leading-relaxed text-white/75">
+                            Видите всю историю замен за 3 секунды на экране телефона — сервис больше
+                            не продаст лишнюю промывку или преждевременную замену узла.
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="pt-4">
+                      <div className="h-px w-full bg-white/18 mb-5" />
+                      <p className="text-sm sm:text-base xl:text-[17px] font-light leading-[1.48] text-white/85 max-w-2xl">
+                        Полная прозрачность обслуживания каждого автомобиля в семье: от точного
+                        литража масла до экономии до 40% на расходниках.
+                      </p>
+                      <div className="mt-6 flex justify-end">
+                        <Link
+                          to={ctaTarget}
+                          className="inline-flex h-12 min-w-[200px] items-center justify-between gap-4 rounded-[3px] bg-white px-5 text-xs sm:text-sm font-medium text-[#040736] hover:bg-[#E1E1ED] transition-colors"
+                        >
+                          <span>Проверить регламент</span>
+                          <ChevronRight className="h-4 w-4" />
+                        </Link>
+                      </div>
+                    </div>
+                  </div>
+                </article>
+              </div>
+            </div>
+          </div>
+
+          {/* --------------------------------------------------------------- */}
+          {/* ZONE 3: CHAPTER 02 / 04 (height 220svh -> sticky t = 0.473..0.582) */}
+          <div id="chapter-garage" className="relative w-full lg:h-[220svh]">
+            <div className="lg:sticky lg:top-0 lg:h-[100svh] w-full pointer-events-none">
+              {/* Chapter 02 Intro Title on Left (exact frame_014!) */}
+              <div
+                ref={ch2TitleRef}
+                className="px-5 pt-16 pb-8 sm:px-8 lg:px-10 lg:py-0 lg:absolute lg:inset-y-0 lg:left-0 lg:flex lg:w-[46vw] lg:items-center will-change-transform"
+              >
+                <div>
+                  <div className="font-mono text-[11px] uppercase tracking-[0.18em] text-sky-300 mb-3 lg:hidden">
+                    02 / 04 · СКЛАД И ЧЕКИ
+                  </div>
+                  <h2 className="font-light tracking-[-0.04em] leading-[0.98] text-[40px] sm:text-[62px] lg:text-[64px] xl:text-[90px] text-white">
+                    <FlickerText
+                      mode="chars"
+                      active={revealed.ch2}
+                      text={"Цифровой\nГараж и Чеки"}
+                    />
+                  </h2>
                 </div>
-              </article>
-            </div>
+              </div>
 
-            {/* SLIDE 02: ЧЕКИ WEBP, СКЛАД И ШИНЫ (rolls like a wave right over pinned Slide 01) */}
-            <div
-              id="chapter-garage"
-              ref={(el) => {
-                stageRefs.current[3] = el
-              }}
-              data-stage="3"
-              className="relative z-20 lg:-mt-[100svh] lg:h-[225svh] w-full"
-            >
-              <article className="pointer-events-auto relative lg:sticky lg:top-0 lg:ml-auto lg:w-[50vw] lg:h-[100svh] overflow-visible rounded-none border-t border-sky-300/35 lg:border-t-0 lg:border-l lg:border-l-white/14 bg-[#0B174D]/88 backdrop-blur-2xl shadow-[0_-36px_100px_rgba(3,6,34,0.82)]">
-                {/* Scroll-driven curved rolling wave crest above top border (arcs mid-roll, flattens at top) */}
-                <svg
-                  ref={(el) => {
-                    slideCrestRefs.current[0] = el
-                  }}
-                  aria-hidden="true"
-                  viewBox="0 0 1000 72"
-                  preserveAspectRatio="none"
-                  className="hidden lg:block pointer-events-none absolute -top-[70px] inset-x-0 h-[72px] w-full origin-bottom will-change-transform"
-                  style={{ transform: "scaleY(0)", opacity: 0 }}
-                >
-                  <path
-                    d="M0,72 C190,6 420,62 660,18 C820,-6 930,26 1000,72 L1000,72 L0,72 Z"
-                    fill="#0B174D"
-                    fillOpacity="0.88"
-                  />
-                  <path
-                    d="M0,72 C190,6 420,62 660,18 C820,-6 930,26 1000,72"
-                    fill="none"
-                    stroke="rgba(125,211,252,0.55)"
-                    strokeWidth="2"
-                  />
-                </svg>
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-sky-400/14 via-white/[0.03] to-transparent"
-                />
-                <div
-                  ref={(el) => {
-                    slideContentRefs.current[1] = el
-                  }}
-                  className="relative h-full w-full overflow-hidden px-5 py-10 sm:px-8 sm:py-12 lg:px-10 xl:px-14 lg:py-10 flex flex-col justify-between will-change-transform"
-                >
-                  <div className="pt-2">
-                    <div className="font-mono text-[11px] uppercase tracking-widest text-sky-300 mb-2 lg:hidden">
-                      02 / 04 · СКЛАД И ЧЕКИ
-                    </div>
-                    <h2 className="text-3xl sm:text-4xl xl:text-[52px] font-light tracking-[-0.03em] leading-[1.06] text-white">
+              {/* Right-Half Frosted Glass Card 2 (wipes up via clip-path over the 3D tracks!) */}
+              <article
+                ref={card2Ref}
+                className="pointer-events-auto lg:absolute lg:top-0 lg:right-0 lg:w-[50vw] lg:h-[100svh] overflow-hidden rounded-none border-t lg:border-t-0 lg:border-l border-white/12 bg-[#0A164E]/60 backdrop-blur-2xl will-change-transform"
+              >
+                <div className="h-full w-full px-5 py-10 sm:px-8 sm:py-12 lg:px-10 xl:px-14 lg:py-10 flex flex-col justify-between">
+                  <div className="pt-1">
+                    <h3 className="text-3xl sm:text-4xl xl:text-[48px] font-light tracking-[-0.03em] leading-[1.06] text-white">
                       Чеки с камеры, склад запчастей и шины
-                    </h2>
+                    </h3>
                   </div>
 
                   <div className="my-6 lg:my-auto w-full max-w-[660px] mx-auto space-y-3.5">
-                    <div className="border border-white/12 bg-[#070E3B]/72 backdrop-blur-md p-5 flex items-start gap-4">
+                    <div className="border border-white/14 bg-[#060E3C]/65 backdrop-blur-md p-5 flex items-start gap-4">
                       <div className="flex h-11 w-11 shrink-0 items-center justify-center bg-[#FF5A36]/15 text-[#FF5A36]">
                         <Camera className="h-5 w-5" />
                       </div>
@@ -429,7 +623,7 @@ export function LandingTestPage() {
                       </div>
                     </div>
 
-                    <div className="border border-white/12 bg-[#070E3B]/72 backdrop-blur-md p-5 flex items-start gap-4">
+                    <div className="border border-white/14 bg-[#060E3C]/65 backdrop-blur-md p-5 flex items-start gap-4">
                       <div className="flex h-11 w-11 shrink-0 items-center justify-center bg-sky-400/15 text-sky-300">
                         <Boxes className="h-5 w-5" />
                       </div>
@@ -444,7 +638,7 @@ export function LandingTestPage() {
                       </div>
                     </div>
 
-                    <div className="border border-white/12 bg-[#070E3B]/72 backdrop-blur-md p-5 flex items-start gap-4">
+                    <div className="border border-white/14 bg-[#060E3C]/65 backdrop-blur-md p-5 flex items-start gap-4">
                       <div className="flex h-11 w-11 shrink-0 items-center justify-center bg-emerald-400/15 text-emerald-300">
                         <Disc className="h-5 w-5" />
                       </div>
@@ -462,14 +656,14 @@ export function LandingTestPage() {
 
                   <div className="pt-4">
                     <div className="h-px w-full bg-white/18 mb-5" />
-                    <p className="text-sm sm:text-base xl:text-[18px] font-light leading-[1.48] text-white/85 max-w-2xl">
+                    <p className="text-sm sm:text-base xl:text-[17px] font-light leading-[1.48] text-white/85 max-w-2xl">
                       Больше никаких выцветших чеков и случайно купленных дублей: вся техническая
                       жизнь автомобиля синхронизирована в едином цифровом гараже.
                     </p>
                     <div className="mt-6 flex justify-end">
                       <Link
                         to={ctaTarget}
-                        className="inline-flex h-12 min-w-[200px] items-center justify-between gap-4 rounded-[3px] bg-white px-5 text-xs sm:text-sm font-medium text-[#060A3D] hover:bg-[#E1E1ED] transition-colors"
+                        className="inline-flex h-12 min-w-[200px] items-center justify-between gap-4 rounded-[3px] bg-white px-5 text-xs sm:text-sm font-medium text-[#040736] hover:bg-[#E1E1ED] transition-colors"
                       >
                         <span>Открыть склад</span>
                         <ChevronRight className="h-4 w-4" />
@@ -479,59 +673,44 @@ export function LandingTestPage() {
                 </div>
               </article>
             </div>
+          </div>
 
-            {/* SLIDE 03: ЗАКАЗ-НАРЯДЫ И PDF-ПАСПОРТ (rolls like a wave right over pinned Slide 02) */}
-            <div
-              id="chapter-pdf"
-              ref={(el) => {
-                stageRefs.current[4] = el
-              }}
-              data-stage="4"
-              className="relative z-30 lg:-mt-[100svh] lg:h-[225svh] w-full"
-            >
-              <article className="pointer-events-auto relative lg:sticky lg:top-0 lg:ml-auto lg:w-[50vw] lg:h-[100svh] overflow-visible rounded-none border-t border-sky-300/35 lg:border-t-0 lg:border-l lg:border-l-white/14 bg-[#0D1B55]/88 backdrop-blur-2xl shadow-[0_-36px_100px_rgba(3,6,34,0.82)]">
-                <svg
-                  ref={(el) => {
-                    slideCrestRefs.current[1] = el
-                  }}
-                  aria-hidden="true"
-                  viewBox="0 0 1000 72"
-                  preserveAspectRatio="none"
-                  className="hidden lg:block pointer-events-none absolute -top-[70px] inset-x-0 h-[72px] w-full origin-bottom will-change-transform"
-                  style={{ transform: "scaleY(0)", opacity: 0 }}
-                >
-                  <path
-                    d="M0,72 C170,22 360,-4 580,34 C760,64 890,12 1000,72 L1000,72 L0,72 Z"
-                    fill="#0D1B55"
-                    fillOpacity="0.88"
-                  />
-                  <path
-                    d="M0,72 C170,22 360,-4 580,34 C760,64 890,12 1000,72"
-                    fill="none"
-                    stroke="rgba(125,211,252,0.55)"
-                    strokeWidth="2"
-                  />
-                </svg>
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-sky-400/14 via-white/[0.03] to-transparent"
-                />
-                <div
-                  ref={(el) => {
-                    slideContentRefs.current[2] = el
-                  }}
-                  className="relative h-full w-full overflow-hidden px-5 py-10 sm:px-8 sm:py-12 lg:px-10 xl:px-14 lg:py-10 flex flex-col justify-between will-change-transform"
-                >
-                  <div className="pt-2">
-                    <div className="font-mono text-[11px] uppercase tracking-widest text-[#FF5A36] mb-2 lg:hidden">
-                      03 / 04 · ДОКУМЕНТЫ PDF
-                    </div>
-                    <h2 className="text-3xl sm:text-4xl xl:text-[52px] font-light tracking-[-0.03em] leading-[1.06] text-white">
+          {/* --------------------------------------------------------------- */}
+          {/* ZONE 4: CHAPTER 03 / 04 (height 220svh -> sticky t = 0.673..0.782) */}
+          <div id="chapter-pdf" className="relative w-full lg:h-[220svh]">
+            <div className="lg:sticky lg:top-0 lg:h-[100svh] w-full pointer-events-none">
+              {/* Chapter 03 Intro Title on Left (exact frame_017!) */}
+              <div
+                ref={ch3TitleRef}
+                className="px-5 pt-16 pb-8 sm:px-8 lg:px-10 lg:py-0 lg:absolute lg:inset-y-0 lg:left-0 lg:flex lg:w-[46vw] lg:items-center will-change-transform"
+              >
+                <div>
+                  <div className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#FF5A36] mb-3 lg:hidden">
+                    03 / 04 · ДОКУМЕНТЫ PDF
+                  </div>
+                  <h2 className="font-light tracking-[-0.04em] leading-[0.98] text-[40px] sm:text-[62px] lg:text-[64px] xl:text-[90px] text-white">
+                    <FlickerText
+                      mode="chars"
+                      active={revealed.ch3}
+                      text={"Заказ-наряды\nи PDF-паспорт"}
+                    />
+                  </h2>
+                </div>
+              </div>
+
+              {/* Right-Half Frosted Glass Card 3 */}
+              <article
+                ref={card3Ref}
+                className="pointer-events-auto lg:absolute lg:top-0 lg:right-0 lg:w-[50vw] lg:h-[100svh] overflow-hidden rounded-none border-t lg:border-t-0 lg:border-l border-white/12 bg-[#0A164E]/60 backdrop-blur-2xl will-change-transform"
+              >
+                <div className="h-full w-full px-5 py-10 sm:px-8 sm:py-12 lg:px-10 xl:px-14 lg:py-10 flex flex-col justify-between">
+                  <div className="pt-1">
+                    <h3 className="text-3xl sm:text-4xl xl:text-[48px] font-light tracking-[-0.03em] leading-[1.06] text-white">
                       Заказ-наряды PDF и сервисный паспорт
-                    </h2>
+                    </h3>
                   </div>
 
-                  <div className="my-6 lg:my-auto w-full max-w-[660px] mx-auto bg-white text-[#060A3D] p-6 sm:p-8 shadow-[0_28px_70px_rgba(2,5,24,0.55)]">
+                  <div className="my-6 lg:my-auto w-full max-w-[660px] mx-auto bg-white text-[#040736] p-6 sm:p-8 shadow-[0_28px_70px_rgba(2,5,24,0.55)]">
                     <div className="flex items-center justify-between border-b border-slate-200 pb-4 gap-3">
                       <div className="flex items-center gap-2.5">
                         <BrandLogo className="h-7 w-7" />
@@ -576,7 +755,7 @@ export function LandingTestPage() {
 
                     <div className="mt-5 flex flex-wrap items-center justify-between gap-3 pt-1">
                       <div className="flex items-center gap-2.5 text-xs text-slate-500">
-                        <QrCode className="h-6 w-6 text-[#060A3D]" />
+                        <QrCode className="h-6 w-6 text-[#040736]" />
                         <span>Фирменный QR-код · Выгрузка PDF / Excel / CSV / Текст</span>
                       </div>
                       <span className="inline-flex items-center gap-1.5 bg-emerald-50 px-2.5 py-1 font-mono text-[11px] font-semibold text-emerald-700">
@@ -588,14 +767,14 @@ export function LandingTestPage() {
 
                   <div className="pt-4">
                     <div className="h-px w-full bg-white/18 mb-5" />
-                    <p className="text-sm sm:text-base xl:text-[18px] font-light leading-[1.48] text-white/85 max-w-2xl">
+                    <p className="text-sm sm:text-base xl:text-[17px] font-light leading-[1.48] text-white/85 max-w-2xl">
                       Генерируйте заказ-наряды по одному визиту или сводно по всему ТО, отправляйте
                       список запчастей без цен и повышайте ликвидность авто на 10–15% при продаже.
                     </p>
                     <div className="mt-6 flex justify-end">
                       <Link
                         to={ctaTarget}
-                        className="inline-flex h-12 min-w-[200px] items-center justify-between gap-4 rounded-[3px] bg-white px-5 text-xs sm:text-sm font-medium text-[#060A3D] hover:bg-[#E1E1ED] transition-colors"
+                        className="inline-flex h-12 min-w-[200px] items-center justify-between gap-4 rounded-[3px] bg-white px-5 text-xs sm:text-sm font-medium text-[#040736] hover:bg-[#E1E1ED] transition-colors"
                       >
                         <span>Создать PDF</span>
                         <ChevronRight className="h-4 w-4" />
@@ -605,55 +784,45 @@ export function LandingTestPage() {
                 </div>
               </article>
             </div>
+          </div>
 
-            {/* SLIDE 04: PWA-ПРИЛОЖЕНИЕ (rolls like a wave right over pinned Slide 03) */}
-            <div
-              id="chapter-pwa"
-              ref={(el) => {
-                stageRefs.current[5] = el
-              }}
-              data-stage="5"
-              className="relative z-40 lg:-mt-[100svh] lg:h-[125svh] w-full"
-            >
-              <article className="pointer-events-auto relative lg:sticky lg:top-0 lg:ml-auto lg:w-[50vw] lg:h-[100svh] overflow-visible rounded-none border-t border-sky-300/35 lg:border-t-0 lg:border-l lg:border-l-white/14 bg-[#0C1950]/90 backdrop-blur-2xl shadow-[0_-36px_100px_rgba(3,6,34,0.84)]">
-                <svg
-                  ref={(el) => {
-                    slideCrestRefs.current[2] = el
-                  }}
-                  aria-hidden="true"
-                  viewBox="0 0 1000 72"
-                  preserveAspectRatio="none"
-                  className="hidden lg:block pointer-events-none absolute -top-[70px] inset-x-0 h-[72px] w-full origin-bottom will-change-transform"
-                  style={{ transform: "scaleY(0)", opacity: 0 }}
-                >
-                  <path
-                    d="M0,72 C220,8 460,58 700,14 C850,-6 940,30 1000,72 L1000,72 L0,72 Z"
-                    fill="#0C1950"
-                    fillOpacity="0.9"
-                  />
-                  <path
-                    d="M0,72 C220,8 460,58 700,14 C850,-6 940,30 1000,72"
-                    fill="none"
-                    stroke="rgba(125,211,252,0.55)"
-                    strokeWidth="2"
-                  />
-                </svg>
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-sky-400/14 via-white/[0.03] to-transparent"
-                />
-                <div className="relative h-full w-full overflow-hidden px-5 py-10 sm:px-8 sm:py-12 lg:px-10 xl:px-14 lg:py-10 flex flex-col justify-between">
-                  <div className="pt-2">
-                    <div className="font-mono text-[11px] uppercase tracking-widest text-emerald-300 mb-2 lg:hidden">
-                      04 / 04 · МОБИЛЬНОЕ PWA
-                    </div>
-                    <h2 className="text-3xl sm:text-4xl xl:text-[52px] font-light tracking-[-0.03em] leading-[1.06] text-white">
+          {/* --------------------------------------------------------------- */}
+          {/* ZONE 5: CHAPTER 04 / 04 (height 240svh -> sticky t = 0.873..1.000) */}
+          <div id="chapter-pwa" className="relative w-full lg:h-[240svh]">
+            <div className="lg:sticky lg:top-0 lg:h-[100svh] w-full pointer-events-none">
+              {/* Chapter 04 Intro Title on Left (exact frame_019!) */}
+              <div
+                ref={ch4TitleRef}
+                className="px-5 pt-16 pb-8 sm:px-8 lg:px-10 lg:py-0 lg:absolute lg:inset-y-0 lg:left-0 lg:flex lg:w-[46vw] lg:items-center will-change-transform"
+              >
+                <div>
+                  <div className="font-mono text-[11px] uppercase tracking-[0.18em] text-emerald-300 mb-3 lg:hidden">
+                    04 / 04 · МОБИЛЬНОЕ PWA
+                  </div>
+                  <h2 className="font-light tracking-[-0.04em] leading-[0.98] text-[40px] sm:text-[62px] lg:text-[62px] xl:text-[86px] text-white">
+                    <FlickerText
+                      mode="chars"
+                      active={revealed.ch4}
+                      text={"Мобильное\nPWA-приложение"}
+                    />
+                  </h2>
+                </div>
+              </div>
+
+              {/* Right-Half Frosted Glass Card 4 */}
+              <article
+                ref={card4Ref}
+                className="pointer-events-auto lg:absolute lg:top-0 lg:right-0 lg:w-[50vw] lg:h-[100svh] overflow-hidden rounded-none border-t lg:border-t-0 lg:border-l border-white/12 bg-[#0A164E]/60 backdrop-blur-2xl will-change-transform"
+              >
+                <div className="h-full w-full px-5 py-10 sm:px-8 sm:py-12 lg:px-10 xl:px-14 lg:py-10 flex flex-col justify-between">
+                  <div className="pt-1">
+                    <h3 className="text-3xl sm:text-4xl xl:text-[48px] font-light tracking-[-0.03em] leading-[1.06] text-white">
                       PWA-приложение за один клик
-                    </h2>
+                    </h3>
                   </div>
 
                   <div className="my-6 lg:my-auto w-full max-w-[660px] mx-auto grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div className="border border-white/12 bg-[#070E3B]/72 backdrop-blur-md p-6">
+                    <div className="border border-white/14 bg-[#060E3C]/65 backdrop-blur-md p-6">
                       <Smartphone className="h-6 w-6 text-[#FF5A36]" />
                       <div className="mt-4 text-lg font-normal text-white">
                         Без App Store и Google Play
@@ -663,7 +832,7 @@ export function LandingTestPage() {
                         Chrome за 3 секунды.
                       </p>
                     </div>
-                    <div className="border border-white/12 bg-[#070E3B]/72 backdrop-blur-md p-6">
+                    <div className="border border-white/14 bg-[#060E3C]/65 backdrop-blur-md p-6">
                       <WifiOff className="h-6 w-6 text-sky-300" />
                       <div className="mt-4 text-lg font-normal text-white">
                         Мгновенный запуск и офлайн
@@ -677,7 +846,7 @@ export function LandingTestPage() {
 
                   <div className="pt-4">
                     <div className="h-px w-full bg-white/18 mb-5" />
-                    <p className="text-sm sm:text-base xl:text-[18px] font-light leading-[1.48] text-white/85 max-w-2xl">
+                    <p className="text-sm sm:text-base xl:text-[17px] font-light leading-[1.48] text-white/85 max-w-2xl">
                       Базовый функционал — учёт расходов, одометр, AI-механик Иваныч, гаражный склад
                       и заказ-наряды PDF — предоставляется бесплатно.
                     </p>
@@ -699,7 +868,7 @@ export function LandingTestPage() {
       </section>
 
       {/* ================================================================= */}
-      {/* 02 / EDGE-TO-EDGE INFINITE MARQUEE BRANDS WITH REAL SVG LOGOS     */}
+      {/* 02 / EDGE-TO-EDGE CONTINUOUS MARQUEE (NEVER PAUSES ON HOVER!)     */}
       {/* ================================================================= */}
       <section
         id="brands"
@@ -708,7 +877,7 @@ export function LandingTestPage() {
         }}
         className="scroll-mt-24 bg-white text-[#172E64] py-20 sm:py-28 xl:py-36 overflow-hidden"
       >
-        <div className="w-full px-5 sm:px-8 lg:px-10 xl:px-12">
+        <div ref={brandsHeadingRef} className="w-full px-5 sm:px-8 lg:px-10 xl:px-12">
           <div className="grid grid-cols-1 lg:grid-cols-12 items-end gap-8">
             <div className="lg:col-span-5">
               <div className="font-mono text-xs uppercase tracking-[0.16em] text-[#FF5A36]">
@@ -720,16 +889,18 @@ export function LandingTestPage() {
               </p>
             </div>
             <div className="lg:col-span-7">
-              <h2 className="font-light tracking-[-0.04em] leading-[0.95] text-[48px] sm:text-[72px] xl:text-[104px] text-[#172E64]">
-                Регламенты 100+
-                <br />
-                мировых марок
+              <h2 className="font-light tracking-[-0.04em] leading-[0.98] text-[42px] sm:text-[64px] lg:text-[72px] xl:text-[96px] text-[#172E64]">
+                <FlickerText
+                  mode="chars"
+                  active={revealed.brands}
+                  text={"Регламенты 100+\nмировых марок"}
+                />
               </h2>
             </div>
           </div>
         </div>
 
-        {/* Full-bleed edge-to-edge infinite marquee (1 brand per card, real SVG logos, pauses on hover) */}
+        {/* Full-bleed edge-to-edge continuous marquee (1 brand per card, real SVG logos, continuous motion on hover) */}
         <div className="mt-14 sm:mt-16 w-full overflow-hidden">
           <div className="animate-marquee-brands flex gap-5 pr-5">
             {[...BRAND_CARDS, ...BRAND_CARDS].map((item, idx) => (
@@ -807,13 +978,13 @@ export function LandingTestPage() {
                 fig.variant === "accent"
                   ? "bg-[#FF5A36] text-white"
                   : fig.variant === "glass"
-                    ? "bg-[#60A5FA]/28 backdrop-blur-2xl text-white"
-                    : "bg-[#0A2558]/42 backdrop-blur-2xl text-white"
+                    ? "bg-[#60A5FA]/24 backdrop-blur-2xl text-white"
+                    : "bg-[#0A2558]/36 backdrop-blur-2xl text-white"
 
               return (
                 <div
                   key={fig.value}
-                  className={`${fig.spanClass} ${cardStyle} overflow-hidden rounded-[3px] p-7 sm:p-8 lg:p-9 xl:p-11 flex flex-col justify-between min-h-[260px] sm:min-h-[360px] xl:min-h-[430px]`}
+                  className={`${fig.spanClass} ${cardStyle} overflow-hidden rounded-none p-7 sm:p-8 lg:p-9 xl:p-11 flex flex-col justify-between min-h-[260px] sm:min-h-[360px] xl:min-h-[430px]`}
                 >
                   <div className="font-light tracking-[-0.04em] leading-none whitespace-nowrap text-5xl sm:text-6xl lg:text-[62px] xl:text-[72px] 2xl:text-[96px]">
                     {fig.value}
@@ -1024,7 +1195,7 @@ export function LandingTestPage() {
                   </div>
                 </div>
 
-                <div className="rounded-none bg-[#060A3D] text-white p-6 sm:p-8 flex flex-col justify-between shadow-[0_24px_56px_rgba(6,10,61,0.18)]">
+                <div className="rounded-none bg-[#040736] text-white p-6 sm:p-8 flex flex-col justify-between shadow-[0_24px_56px_rgba(4,7,54,0.18)]">
                   <div>
                     <div className="flex items-center justify-between font-mono text-xs uppercase text-[#FF5A36] pb-4 border-b border-white/14">
                       <span>03 / AutoNotes</span>
@@ -1059,7 +1230,7 @@ export function LandingTestPage() {
             </div>
           </div>
 
-          {/* Smooth Grid-Rows FAQ Accordion (no instant snap, upright square button!) */}
+          {/* Smooth Grid-Rows FAQ Accordion */}
           <div
             id="faq"
             className="scroll-mt-24 mt-28 sm:mt-36 pt-20 border-t border-[#172E64]/12 grid grid-cols-1 lg:grid-cols-12 gap-10 xl:gap-14"
@@ -1097,7 +1268,7 @@ export function LandingTestPage() {
                         <span className="font-mono text-xs sm:text-sm text-[#FF5A36] shrink-0">
                           {String(idx + 1).padStart(2, "0")}
                         </span>
-                        <span className="text-lg sm:text-2xl font-light tracking-tight text-[#172E64] group-hover:text-[#060A3D]">
+                        <span className="text-lg sm:text-2xl font-light tracking-tight text-[#172E64] group-hover:text-[#040736]">
                           {item.q}
                         </span>
                       </span>
@@ -1165,7 +1336,7 @@ export function LandingTestPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 xl:gap-5">
             <Link
               to={ctaTarget}
-              className="group relative flex min-h-[280px] sm:min-h-[420px] xl:min-h-[500px] flex-col justify-between rounded-[3px] bg-[#0B2854]/44 p-7 sm:p-10 xl:p-12 backdrop-blur-2xl transition-colors hover:bg-[#0D3066]/56"
+              className="group relative flex min-h-[280px] sm:min-h-[420px] xl:min-h-[500px] flex-col justify-between rounded-none bg-[#0B2854]/42 p-7 sm:p-10 xl:p-12 backdrop-blur-2xl transition-colors hover:bg-[#0D3066]/54"
             >
               <h2 className="font-light tracking-[-0.04em] leading-none text-4xl sm:text-6xl xl:text-[84px] text-white">
                 {isAuthed ? "Мой гараж" : "Открыть гараж"}
@@ -1179,7 +1350,7 @@ export function LandingTestPage() {
 
             <Link
               to={isAuthed ? "/dashboard" : "/login"}
-              className="group relative flex min-h-[280px] sm:min-h-[420px] xl:min-h-[500px] flex-col justify-between rounded-[3px] bg-[#0B2854]/44 p-7 sm:p-10 xl:p-12 backdrop-blur-2xl transition-colors hover:bg-[#0D3066]/56"
+              className="group relative flex min-h-[280px] sm:min-h-[420px] xl:min-h-[500px] flex-col justify-between rounded-none bg-[#0B2854]/42 p-7 sm:p-10 xl:p-12 backdrop-blur-2xl transition-colors hover:bg-[#0D3066]/54"
             >
               <h2 className="font-light tracking-[-0.04em] leading-none text-4xl sm:text-6xl xl:text-[84px] text-white">
                 {isAuthed ? "Личный кабинет" : "Войти в кабинет"}

@@ -224,8 +224,7 @@ body {
   will-change: transform;
 }
 
-.animate-marquee:hover,
-.animate-marquee-brands:hover {
+.animate-marquee:hover {
   animation-play-state: paused;
 }
 

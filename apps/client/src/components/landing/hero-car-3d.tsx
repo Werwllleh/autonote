@@ -1,16 +1,25 @@
 import { useEffect, useRef, useState } from "react"
 import * as THREE from "three"
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js"
+import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js"
+import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js"
+import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js"
+import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js"
+import {
+  buildBmwLineSilhouette,
+  buildContinuousLineWorld,
+} from "./bmw-line-silhouette"
 
 interface HeroCar3DProps {
-  /** Tall outer container spanning Hero + Statement + 4 Full-Height Wipe Chapters */
+  /** Tall outer container spanning Hero + Statement + 4 Full-Viewport Chapters */
   scrollContainerRef: React.RefObject<HTMLElement | null>
-  /** Active stage: 0 = Hero BMW, 1 = Statement, 2..5 = Chapters 01..04 */
-  activeStage: number
+  /** Active chapter badge 0 = hidden (Hero/Statement), 1..4 = Chapters 01..04 */
+  activeChapter: number
 }
 
-interface Pin3DDef {
+interface BmwPinDef {
   id: string
+  zone: "engine" | "brakes" | "tires" | "passport"
   pos: [number, number, number]
   labelTop: string
   labelBottom: string
@@ -19,10 +28,11 @@ interface Pin3DDef {
   cardSide: "left" | "right"
 }
 
-const BMW_PINS: Pin3DDef[] = [
+const BMW_PINS: BmwPinDef[] = [
   {
     id: "engine",
-    pos: [1.35, 0.96, 0.25],
+    zone: "engine",
+    pos: [1.62, 0.96, 0.42],
     labelTop: "ДВС и",
     labelBottom: "Регламент ТО",
     rows: [
@@ -34,7 +44,8 @@ const BMW_PINS: Pin3DDef[] = [
   },
   {
     id: "brakes",
-    pos: [1.32, 0.42, 0.92],
+    zone: "brakes",
+    pos: [1.56, 0.36, 0.96],
     labelTop: "Тормоза",
     labelBottom: "и OEM-склад",
     rows: [
@@ -46,7 +57,8 @@ const BMW_PINS: Pin3DDef[] = [
   },
   {
     id: "tires",
-    pos: [-1.38, 0.42, 0.92],
+    zone: "tires",
+    pos: [-1.35, 0.36, 0.95],
     labelTop: "Сезонные",
     labelBottom: "шины",
     rows: [
@@ -58,7 +70,8 @@ const BMW_PINS: Pin3DDef[] = [
   },
   {
     id: "passport",
-    pos: [-0.22, 1.42, 0.0],
+    zone: "passport",
+    pos: [-0.42, 1.38, 0.64],
     labelTop: "PDF-паспорт",
     labelBottom: "и чеки WebP",
     rows: [
@@ -70,30 +83,69 @@ const BMW_PINS: Pin3DDef[] = [
   },
 ]
 
+interface WavePinView {
+  id: string
+  labelTop: string
+  labelBottom: string
+  metric: string
+}
+
+const WAVE_PINS_META: WavePinView[] = [
+  { id: "wave-oil", labelTop: "Допуск масла", labelBottom: "BMW LL-04", metric: "Замена через 600 км" },
+  { id: "wave-odo", labelTop: "Одометр", labelBottom: "112 450 км", metric: "Контроль расхода" },
+  { id: "wave-oem", labelTop: "Подбор OEM", labelBottom: "Autodoc 100%", metric: "MAHLE · Brembo" },
+  { id: "wave-to", labelTop: "Регламент ТО", labelBottom: "100+ марок", metric: "Иваныч напомнит" },
+]
+
 interface CameraKeyframe {
   t: number
   pos: [number, number, number]
   lookAt: [number, number, number]
 }
 
+/**
+ * Continuous 3D camera choreography through all 6 glowing line-art zones:
+ *   0.00..0.09 -> Zone 0: Parked line-art BMW M5 + sweeping double-lane neon highway
+ *   0.09..0.19 -> Zone 1: Statement S-curve luminous road
+ *   0.19..0.28 -> Zone 2A: Chapter 01 Intro — Soaring 3D Gaussian waves + 4 live curve pins
+ *   0.28..0.46 -> Zone 2B: Chapter 01 Cards 1A & 1B — Waves framed cleanly on left half
+ *   0.46..0.54 -> Zone 3A: Chapter 02 Intro — 3D Isometric wireframe Smartphone + orbital arc
+ *   0.54..0.66 -> Zone 3B: Chapter 02 Card — Smartphone framed cleanly on left half
+ *   0.66..0.73 -> Zone 4A: Chapter 03 Intro — Glowing 4-way X-crossroad
+ *   0.73..0.84 -> Zone 4B: Chapter 03 Card — X-crossroad + 12 concentric orange rings on left
+ *   0.84..0.91 -> Zone 5A: Chapter 04 Intro — Twin high-speed diagonal neon highway
+ *   0.91..1.00 -> Zone 5B: Chapter 04 Card — 14 sweeping parallel ascending light streams
+ */
 const DESKTOP_KEYFRAMES: CameraKeyframe[] = [
-  { t: 0.0, pos: [4.75, 1.42, 4.25], lookAt: [0.05, 0.56, 0.0] },
-  { t: 0.1, pos: [3.3, 1.18, 2.9], lookAt: [0.55, 0.54, -0.08] },
-  { t: 0.2, pos: [0.35, 1.08, 4.65], lookAt: [0.15, 0.52, 0.0] },
-  { t: 0.32, pos: [-2.75, 2.25, 5.8], lookAt: [0.85, 0.65, -0.6] },
-  { t: 0.52, pos: [-1.35, 1.68, 6.4], lookAt: [1.65, 0.85, -0.4] },
-  { t: 0.72, pos: [0.8, 2.15, 6.1], lookAt: [1.7, 0.85, -0.5] },
-  { t: 0.88, pos: [-4.4, 1.45, 3.85], lookAt: [0.5, 0.56, -0.3] },
-  { t: 1.0, pos: [-5.25, 1.72, 3.5], lookAt: [0.35, 0.54, -0.2] },
+  { t: 0.0, pos: [2.85, 1.38, 5.45], lookAt: [0.22, 0.56, 0.0] },
+  { t: 0.055, pos: [4.25, 1.48, 3.85], lookAt: [0.45, 0.52, -0.35] },
+  { t: 0.105, pos: [1.65, 2.25, -4.4], lookAt: [-1.45, 0.25, -14.5] },
+  { t: 0.15, pos: [-0.95, 2.35, -8.8], lookAt: [-2.35, 0.2, -21.5] },
+  { t: 0.205, pos: [-1.35, 2.35, -25.2], lookAt: [-0.35, 1.62, -37.0] },
+  { t: 0.265, pos: [2.85, 2.1, -25.6], lookAt: [2.45, 1.55, -37.0] },
+  { t: 0.34, pos: [3.65, 2.35, -26.4], lookAt: [2.95, 1.5, -37.2] },
+  { t: 0.41, pos: [4.15, 2.0, -28.0], lookAt: [2.5, 1.35, -38.5] },
+  { t: 0.495, pos: [-1.15, 6.25, -49.5], lookAt: [0.2, 0.12, -59.0] },
+  { t: 0.545, pos: [3.15, 5.55, -50.2], lookAt: [2.55, 0.12, -59.0] },
+  { t: 0.61, pos: [3.55, 5.3, -51.4], lookAt: [2.75, 0.1, -59.2] },
+  { t: 0.695, pos: [0.0, 9.2, -73.2], lookAt: [0.0, 0.05, -84.0] },
+  { t: 0.745, pos: [4.1, 8.2, -74.0], lookAt: [3.25, 0.05, -84.0] },
+  { t: 0.81, pos: [4.45, 7.6, -75.4], lookAt: [3.3, 0.05, -84.2] },
+  { t: 0.895, pos: [-0.75, 2.45, -94.2], lookAt: [1.75, 0.75, -106.5] },
+  { t: 0.955, pos: [-2.15, 2.35, -98.8], lookAt: [2.85, 2.4, -112.0] },
+  { t: 1.0, pos: [-1.45, 2.6, -101.0], lookAt: [3.65, 2.85, -114.5] },
 ]
 
 const MOBILE_KEYFRAMES: CameraKeyframe[] = [
-  { t: 0.0, pos: [5.5, 1.82, 5.2], lookAt: [0.0, 0.54, 0.0] },
-  { t: 0.12, pos: [3.95, 1.48, 3.8], lookAt: [0.2, 0.54, 0.0] },
-  { t: 0.24, pos: [0.2, 1.32, 5.8], lookAt: [0.0, 0.5, 0.0] },
-  { t: 0.45, pos: [-2.0, 2.2, 6.8], lookAt: [0.0, 0.75, 0.0] },
-  { t: 0.75, pos: [0.6, 2.3, 6.6], lookAt: [0.0, 0.75, 0.0] },
-  { t: 1.0, pos: [-5.2, 1.85, 4.7], lookAt: [0.0, 0.54, 0.0] },
+  { t: 0.0, pos: [3.4, 1.72, 6.65], lookAt: [0.0, 0.54, 0.0] },
+  { t: 0.08, pos: [4.4, 1.85, 4.4], lookAt: [0.0, 0.5, -0.5] },
+  { t: 0.15, pos: [-0.6, 2.7, -9.0], lookAt: [-1.8, 0.2, -21.5] },
+  { t: 0.25, pos: [-0.4, 2.6, -24.5], lookAt: [0.0, 1.65, -37.0] },
+  { t: 0.42, pos: [0.8, 2.5, -26.0], lookAt: [0.4, 1.55, -37.0] },
+  { t: 0.55, pos: [0.2, 6.8, -48.5], lookAt: [0.0, 0.1, -59.0] },
+  { t: 0.73, pos: [0.0, 10.2, -72.5], lookAt: [0.0, 0.05, -84.0] },
+  { t: 0.88, pos: [-0.4, 2.7, -94.0], lookAt: [1.2, 0.9, -106.5] },
+  { t: 1.0, pos: [-1.4, 2.7, -99.5], lookAt: [2.4, 2.5, -112.5] },
 ]
 
 function sampleKeyframes(
@@ -129,140 +181,34 @@ function checkWebglSupport(): boolean {
   if (typeof window === "undefined") return false
   try {
     const c = document.createElement("canvas")
-    return Boolean(window.WebGLRenderingContext && (c.getContext("webgl2") || c.getContext("webgl")))
+    return Boolean(
+      window.WebGLRenderingContext && (c.getContext("webgl2") || c.getContext("webgl"))
+    )
   } catch {
     return false
   }
 }
 
-// Soft realistic ground contact shadow under the stationary BMW M5 (grounds all 4 tires firmly — zero floating!)
-function createGroundShadowTexture(): THREE.CanvasTexture {
-  const size = 512
-  const c = document.createElement("canvas")
-  c.width = size
-  c.height = size
-  const ctx = c.getContext("2d")
-  if (ctx) {
-    ctx.clearRect(0, 0, size, size)
-    // Broad soft ambient occlusion chassis shadow
-    const grad = ctx.createRadialGradient(size / 2, size / 2, 24, size / 2, size / 2, size * 0.48)
-    grad.addColorStop(0, "rgba(1, 3, 18, 0.96)")
-    grad.addColorStop(0.52, "rgba(2, 5, 28, 0.72)")
-    grad.addColorStop(0.82, "rgba(4, 8, 42, 0.22)")
-    grad.addColorStop(1, "rgba(6, 10, 61, 0)")
-    ctx.fillStyle = grad
-    ctx.fillRect(0, 0, size, size)
-
-    // 4 tight dark tire-contact shadow spots
-    const wheels = [
-      [size * 0.24, size * 0.25],
-      [size * 0.76, size * 0.25],
-      [size * 0.24, size * 0.75],
-      [size * 0.76, size * 0.75],
-    ]
-    for (const [wx, wy] of wheels) {
-      const wg = ctx.createRadialGradient(wx, wy, 4, wx, wy, 54)
-      wg.addColorStop(0, "rgba(0, 1, 10, 0.98)")
-      wg.addColorStop(0.6, "rgba(0, 2, 16, 0.55)")
-      wg.addColorStop(1, "rgba(0, 2, 16, 0)")
-      ctx.fillStyle = wg
-      ctx.beginPath()
-      ctx.arc(wx, wy, 54, 0, Math.PI * 2)
-      ctx.fill()
-    }
-  }
-  const tex = new THREE.CanvasTexture(c)
-  tex.needsUpdate = true
-  return tex
-}
-
-interface WaveRibbon {
-  mesh: THREE.Mesh
-  mat: THREE.MeshBasicMaterial
-  phase: number
-}
-
-// Madar's iconic glowing multi-color 3D spline wave curves (Ref #3 & #4)
-function buildTelemetryWaves(isMobile: boolean) {
-  const waveGroup = new THREE.Group()
-  const ribbons: WaveRibbon[] = []
-  const configs = [
-    { color: 0x38bdf8, radius: 0.022, amp: 1.85, z: -0.9, y: 0.1, peak: -1.1, phase: 0.0 },
-    { color: 0xff5a36, radius: 0.024, amp: 2.35, z: -0.35, y: 0.06, peak: -0.35, phase: 1.1 },
-    { color: 0xffb347, radius: 0.022, amp: 1.55, z: 0.25, y: 0.04, peak: 0.55, phase: 2.2 },
-    { color: 0x60a5fa, radius: 0.018, amp: 2.05, z: -1.45, y: 0.08, peak: 0.15, phase: 3.1 },
-    { color: 0xfb441a, radius: 0.015, amp: 1.3, z: 0.75, y: 0.02, peak: -1.5, phase: 4.3 },
-    { color: 0x93c5fd, radius: 0.014, amp: 1.65, z: -0.05, y: 0.05, peak: 1.15, phase: 5.0 },
-  ]
-
-  const count = isMobile ? 4 : configs.length
-  const segs = isMobile ? 48 : 80
-
-  for (let idx = 0; idx < count; idx++) {
-    const cfg = configs[idx]
-    const pts: THREE.Vector3[] = []
-    for (let s = 0; s <= segs; s++) {
-      const u = s / segs
-      const x = (u - 0.5) * 15
-      const dist = x - cfg.peak
-      const bell = Math.exp(-(dist * dist) / 2.2) * cfg.amp
-      const y = cfg.y + bell
-      const z = cfg.z + Math.sin(u * Math.PI * 2.1 + cfg.phase) * 0.95
-      pts.push(new THREE.Vector3(x, y, z))
-    }
-    const curve = new THREE.CatmullRomCurve3(pts)
-    const geo = new THREE.TubeGeometry(curve, segs, cfg.radius, 6, false)
-    const mat = new THREE.MeshBasicMaterial({
-      color: cfg.color,
-      transparent: true,
-      opacity: 0.0,
-    })
-    const mesh = new THREE.Mesh(geo, mat)
-    waveGroup.add(mesh)
-    ribbons.push({ mesh, mat, phase: cfg.phase })
-  }
-
-  return { waveGroup, ribbons }
-}
-
-// Static graceful glowing ambient backdrop ribbons behind the parked BMW (NO fake treadmill floor movement!)
-function buildStaticHeroLines(isMobile: boolean) {
-  const group = new THREE.Group()
-  const mats: THREE.MeshBasicMaterial[] = []
-  const defs = [
-    { color: 0x38bdf8, y: 0.02, z: -1.9, spread: 14, curveZ: -0.9, opacity: 0.55 },
-    { color: 0xff5a36, y: 0.03, z: -2.6, spread: 15, curveZ: 0.6, opacity: 0.65 },
-    { color: 0xffb347, y: 0.02, z: 2.1, spread: 14, curveZ: 0.8, opacity: 0.45 },
-    { color: 0x60a5fa, y: 0.02, z: 2.9, spread: 16, curveZ: -0.7, opacity: 0.35 },
-  ]
-  const count = isMobile ? 3 : defs.length
-  for (let i = 0; i < count; i++) {
-    const d = defs[i]
-    const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-d.spread * 0.5, d.y, d.z),
-      new THREE.Vector3(-d.spread * 0.16, d.y + 0.01, d.z + d.curveZ * 0.5),
-      new THREE.Vector3(d.spread * 0.18, d.y + 0.02, d.z - d.curveZ * 0.4),
-      new THREE.Vector3(d.spread * 0.5, d.y, d.z + d.curveZ * 0.3),
-    ])
-    const geo = new THREE.TubeGeometry(curve, 48, 0.014, 5, false)
-    const mat = new THREE.MeshBasicMaterial({
-      color: d.color,
-      transparent: true,
-      opacity: d.opacity,
-    })
-    mats.push(mat)
-    group.add(new THREE.Mesh(geo, mat))
-  }
-  return { group, mats }
-}
-
-export function HeroCar3D({ scrollContainerRef, activeStage }: HeroCar3DProps) {
+export function HeroCar3D({ scrollContainerRef, activeChapter }: HeroCar3DProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const hostRef = useRef<HTMLDivElement>(null)
-  const pinElsRef = useRef<Array<HTMLDivElement | null>>([])
-  const loaderElRef = useRef<HTMLDivElement>(null)
+  const bmwPinElsRef = useRef<Array<HTMLDivElement | null>>([])
+  const wavePinElsRef = useRef<Array<HTMLDivElement | null>>([])
+  const hoveredBmwZoneRef = useRef<string | null>(null)
+  const hoveredWavePinRef = useRef<string | null>(null)
+
   const [hasWebgl] = useState<boolean>(() => checkWebglSupport())
-  const [hoveredPinId, setHoveredPinId] = useState<string | null>(null)
+  const [hoveredBmwPinId, setHoveredBmwPinId] = useState<string | null>(null)
+  const [hoveredWavePinId, setHoveredWavePinId] = useState<string | null>(null)
+
+  useEffect(() => {
+    const activePin = BMW_PINS.find((p) => p.id === hoveredBmwPinId)
+    hoveredBmwZoneRef.current = activePin ? activePin.zone : null
+  }, [hoveredBmwPinId])
+
+  useEffect(() => {
+    hoveredWavePinRef.current = hoveredWavePinId
+  }, [hoveredWavePinId])
 
   useEffect(() => {
     if (!hasWebgl) return
@@ -277,102 +223,103 @@ export function HeroCar3D({ scrollContainerRef, activeStage }: HeroCar3DProps) {
     try {
       renderer = new THREE.WebGLRenderer({
         canvas,
-        antialias: !isMobile,
+        antialias: true,
         alpha: false,
-        powerPreference: "default",
+        powerPreference: "high-performance",
       })
     } catch {
       return
     }
 
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.25 : 1.5))
+    const dpr = Math.min(window.devicePixelRatio || 1, isMobile ? 1.25 : 1.75)
+    renderer.setPixelRatio(dpr)
     renderer.setSize(host.clientWidth, host.clientHeight, false)
-    renderer.setClearColor(0x060a3d, 1)
+    renderer.setClearColor(0x040736, 1)
     renderer.toneMapping = THREE.ACESFilmicToneMapping
-    renderer.toneMappingExposure = 1.05
+    renderer.toneMappingExposure = 1.08
 
     const scene = new THREE.Scene()
-    scene.background = new THREE.Color(0x060a3d)
-    scene.fog = new THREE.FogExp2(0x060a3d, 0.042)
+    scene.background = new THREE.Color(0x040736)
+    scene.fog = new THREE.Fog(0x040736, 8.5, 42.0)
 
     const camera = new THREE.PerspectiveCamera(
-      isMobile ? 46 : 36,
+      isMobile ? 48 : 37,
       host.clientWidth / Math.max(1, host.clientHeight),
       0.1,
-      90
+      140
     )
 
-    // Sculpted dark-midnight studio lighting (NO washed-out gray RoomEnvironment glare on hood!)
-    scene.add(new THREE.AmbientLight(0x2a4594, 0.85))
-    scene.add(new THREE.HemisphereLight(0x4b74d6, 0x050826, 0.7))
+    // Post-processing UnrealBloomPass on desktop WebGL2 with MSAA render target for razor-crisp glowing lines!
+    let composer: EffectComposer | null = null
+    let renderTarget: THREE.WebGLRenderTarget | null = null
+    let bloomPass: UnrealBloomPass | null = null
+    const useBloom = !isMobile && !prefersReducedMotion && renderer.capabilities.isWebGL2
 
-    const keyLight = new THREE.DirectionalLight(0x7fb4ff, 2.2)
-    keyLight.position.set(5, 7, 6)
-    scene.add(keyLight)
+    if (useBloom) {
+      try {
+        renderTarget = new THREE.WebGLRenderTarget(
+          Math.max(1, host.clientWidth * dpr),
+          Math.max(1, host.clientHeight * dpr),
+          {
+            type: THREE.HalfFloatType,
+            samples: 4,
+          }
+        )
+        composer = new EffectComposer(renderer, renderTarget)
+        composer.setPixelRatio(dpr)
+        composer.setSize(host.clientWidth, host.clientHeight)
+        composer.addPass(new RenderPass(scene, camera))
+        bloomPass = new UnrealBloomPass(
+          new THREE.Vector2(host.clientWidth, host.clientHeight),
+          0.55, // strength: crisp neon halo without washing out razor-thin lines
+          0.42, // radius
+          0.46 // threshold
+        )
+        composer.addPass(bloomPass)
+        composer.addPass(new OutputPass())
+      } catch {
+        composer = null
+      }
+    }
 
-    const rimCyan = new THREE.DirectionalLight(0x38bdf8, 2.0)
-    rimCyan.position.set(-7, 3.5, -5)
-    scene.add(rimCyan)
+    // Build continuous 5-act world of glowing neon lines (Hero tracks -> S-curve -> Waves -> Phone -> Crossroad -> Streams)
+    const world = buildContinuousLineWorld(scene, isMobile)
 
-    const coralRim = new THREE.PointLight(0xff5a36, 4.2, 13)
-    coralRim.position.set(-3.2, 1.1, 1.9)
-    scene.add(coralRim)
+    // Build razor-sharp architectural 3D line-art BMW M5 silhouette immediately (instant render — zero loading flash!)
+    const bmwRoot = new THREE.Group()
+    scene.add(bmwRoot)
+    const bmwLines = buildBmwLineSilhouette(
+      isMobile,
+      world.materials,
+      world.disposables,
+      world.bmwZoneMaterials
+    )
+    bmwRoot.add(bmwLines)
 
-    // Root container for real grounded BMW M5
-    const bmwAnchor = new THREE.Group()
-    scene.add(bmwAnchor)
-    let bmwLoaded = false
-
-    // Soft realistic contact shadow grounded right under the 4 BMW tires (attached to bmwAnchor so it always aligns!)
-    const shadowTex = createGroundShadowTexture()
-    const shadowMat = new THREE.MeshBasicMaterial({
-      map: shadowTex,
-      transparent: true,
-      opacity: 0.95,
-      depthWrite: false,
+    // Load real bmw-m5.glb strictly as an UNLIT dark depth-occluder (100% Madar truck-5.glb technique!)
+    // Zero lights, zero specular glare, zero plastic triangles — ONLY clean hidden-line removal!
+    const occluderBaseColor = new THREE.Color(0x040736)
+    const occluderHoverColor = new THREE.Color(0x0c1b68)
+    const occluderMat = new THREE.MeshBasicMaterial({
+      color: occluderBaseColor.clone(),
+      polygonOffset: true,
+      polygonOffsetFactor: 2.5,
+      polygonOffsetUnits: 2.5,
     })
-    const shadowPlane = new THREE.Mesh(new THREE.PlaneGeometry(5.8, 2.9), shadowMat)
-    shadowPlane.rotation.x = -Math.PI / 2
-    shadowPlane.position.set(0, 0.004, 0)
-    bmwAnchor.add(shadowPlane)
+    world.disposables.push(occluderMat)
 
-    // Subtle static dark floor aura ring under car (NO moving treadmill grid!)
-    const heroLines = buildStaticHeroLines(isMobile)
-    scene.add(heroLines.group)
-
-    // Madar 3D glowing wave curves for Statement & Chapters (Ref #3 & #4)
-    const { waveGroup, ribbons } = buildTelemetryWaves(isMobile)
-    scene.add(waveGroup)
-
-    // Load real BMW M5 GLB and stylize in Madar's sleek midnight-navy + glowing blue/coral contour aesthetic!
     const loader = new GLTFLoader()
     let disposed = false
-    const edgeDisposables: Array<{ dispose: () => void }> = []
-
-    const contourBlueMat = new THREE.LineBasicMaterial({
-      color: 0x3b8eff,
-      transparent: true,
-      opacity: 0.62,
-    })
-    const contourCoralMat = new THREE.LineBasicMaterial({
-      color: 0xff5a36,
-      transparent: true,
-      opacity: 0.85,
-    })
-    edgeDisposables.push(contourBlueMat, contourCoralMat)
-
     loader.load(
       "/models/bmw-m5.glb",
       (gltf) => {
         if (disposed) return
-        const root = gltf.scene
-
-        const rawBox = new THREE.Box3().setFromObject(root)
+        const model = gltf.scene
+        const rawBox = new THREE.Box3().setFromObject(model)
         const rawSize = rawBox.getSize(new THREE.Vector3())
 
         const wrapper = new THREE.Group()
-        wrapper.add(root)
-
+        wrapper.add(model)
         if (rawSize.z > rawSize.x) {
           wrapper.rotation.y = Math.PI / 2
         }
@@ -380,92 +327,25 @@ export function HeroCar3D({ scrollContainerRef, activeStage }: HeroCar3DProps) {
         const targetLen = 4.85
         const maxHorizontal = Math.max(rawSize.x, rawSize.z) || 1
         wrapper.scale.setScalar(targetLen / maxHorizontal)
-
         wrapper.updateMatrixWorld(true)
+
         const normBox = new THREE.Box3().setFromObject(wrapper)
         const normCenter = normBox.getCenter(new THREE.Vector3())
-        // Plant tires flush at y = 0 (slightly -0.015 so contact shadow grips rubber cleanly!)
-        wrapper.position.set(-normCenter.x, -normBox.min.y - 0.015, -normCenter.z)
+        wrapper.position.set(-normCenter.x, -normBox.min.y, -normCenter.z)
 
-        // Stylize materials into Madar deep-midnight holographic automotive look + crisp edge contours
-        const meshesToOutline: Array<{ mesh: THREE.Mesh; coral: boolean }> = []
-
-        root.traverse((obj) => {
-          if (!(obj instanceof THREE.Mesh)) return
-          const mat = obj.material
-          if (!mat) return
-          const mats = Array.isArray(mat) ? mat : [mat]
-          let isBodyOrTrim = false
-          let isCoralAccent = false
-
-          for (const m of mats) {
-            if (!(m instanceof THREE.MeshStandardMaterial)) continue
-            const n = (m.name || "").toLowerCase()
-
-            if (n.includes("carpaint") && !n.includes("trim")) {
-              // Deep midnight-navy satin body (matches Madar's #08124D sculpted volume without gray washout!)
-              m.color.setHex(0x0b1a56)
-              m.metalness = 0.52
-              m.roughness = 0.42
-              isBodyOrTrim = true
-            } else if (n.includes("glass")) {
-              m.color.setHex(0x060d30)
-              m.metalness = 0.75
-              m.roughness = 0.18
-            } else if (n.includes("emis") || n.includes("clear_low") || n.includes("lightbucket")) {
-              m.color.setHex(0xbae6fd)
-              m.emissive = new THREE.Color(0x7dd3fc)
-              m.emissiveIntensity = 1.65
-            } else if (n.includes("outerred") || n.includes("lightglass_red")) {
-              m.color.setHex(0xff5a36)
-              m.emissive = new THREE.Color(0xff421c)
-              m.emissiveIntensity = 2.0
-              isCoralAccent = true
-            } else if (n.includes("grille") || n.includes("trim") || n.includes("carbon")) {
-              m.color.setHex(0x070f38)
-              m.metalness = 0.45
-              m.roughness = 0.5
-              isBodyOrTrim = true
-            } else if (n.includes("rim") || n.includes("disk") || n.includes("chrome")) {
-              m.color.setHex(0x284d99)
-              m.metalness = 0.72
-              m.roughness = 0.3
-            } else if (n.includes("wheel") || n.includes("rubber")) {
-              m.color.setHex(0x060a24)
-              m.metalness = 0.15
-              m.roughness = 0.82
-            } else {
-              m.color.setHex(0x08123d)
-              m.metalness = 0.35
-              m.roughness = 0.55
-            }
-          }
-
-          if ((isBodyOrTrim || isCoralAccent) && !isMobile) {
-            meshesToOutline.push({ mesh: obj, coral: isCoralAccent })
+        model.traverse((obj) => {
+          if (obj instanceof THREE.Mesh) {
+            obj.material = occluderMat
+            obj.castShadow = false
+            obj.receiveShadow = false
           }
         })
 
-        // Add crisp Madar-style glowing blue & coral wireframe edge contours directly onto the BMW body panels!
-        for (const { mesh, coral } of meshesToOutline) {
-          if (!mesh.geometry) continue
-          const edgesGeo = new THREE.EdgesGeometry(mesh.geometry, coral ? 20 : 28)
-          edgeDisposables.push(edgesGeo)
-          const lineSeg = new THREE.LineSegments(edgesGeo, coral ? contourCoralMat : contourBlueMat)
-          mesh.add(lineSeg)
-        }
-
-        bmwAnchor.add(wrapper)
-        bmwLoaded = true
-        if (loaderElRef.current) {
-          loaderElRef.current.style.opacity = "0"
-        }
+        bmwRoot.add(wrapper)
       },
       undefined,
       () => {
-        if (loaderElRef.current) {
-          loaderElRef.current.style.opacity = "0"
-        }
+        // Line-art silhouette renders cleanly even if GLB occluder fails to stream
       }
     )
 
@@ -473,14 +353,26 @@ export function HeroCar3D({ scrollContainerRef, activeStage }: HeroCar3DProps) {
     let currentScroll = 0
     let mouseX = 0
     let mouseY = 0
+    let smoothMouseX = 0
+    let smoothMouseY = 0
     let isVisible = true
     let isTabVisible = !document.hidden
     let rafId = 0
     let lastTime = performance.now()
+    let elapsedSec = 0
 
     const camPos = new THREE.Vector3()
     const camLook = new THREE.Vector3()
-    const pinWorld = new THREE.Vector3()
+    const projVec = new THREE.Vector3()
+
+    const bmwZoneHoverLevel: Record<string, number> = {
+      engine: 0,
+      brakes: 0,
+      tires: 0,
+      passport: 0,
+      body: 0,
+    }
+    const wavePinHoverLevel: Record<string, number> = {}
 
     const computeScrollProgress = () => {
       const container = scrollContainerRef.current
@@ -504,11 +396,19 @@ export function HeroCar3D({ scrollContainerRef, activeStage }: HeroCar3DProps) {
       if (!host) return
       const w = host.clientWidth
       const h = Math.max(1, host.clientHeight)
+      const nextDpr = Math.min(window.devicePixelRatio || 1, w < 768 ? 1.25 : 1.75)
       camera.aspect = w / h
-      camera.fov = w < 768 ? 46 : 36
+      camera.fov = w < 768 ? 48 : 37
       camera.updateProjectionMatrix()
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, w < 768 ? 1.25 : 1.5))
+      renderer.setPixelRatio(nextDpr)
       renderer.setSize(w, h, false)
+      if (composer) {
+        composer.setPixelRatio(nextDpr)
+        composer.setSize(w, h)
+      }
+      if (bloomPass) {
+        bloomPass.setSize(w, h)
+      }
     }
 
     const animate = (now: number) => {
@@ -517,86 +417,134 @@ export function HeroCar3D({ scrollContainerRef, activeStage }: HeroCar3DProps) {
 
       const dt = Math.min(0.05, (now - lastTime) / 1000)
       lastTime = now
+      if (!prefersReducedMotion) {
+        elapsedSec += dt
+      }
 
-      currentScroll += (targetScroll - currentScroll) * (prefersReducedMotion ? 1 : Math.min(1, dt * 7.5))
+      // Smooth damped camera scroll & subtle cursor parallax
+      currentScroll +=
+        (targetScroll - currentScroll) * (prefersReducedMotion ? 1 : Math.min(1, dt * 6.5))
+      smoothMouseX += (mouseX - smoothMouseX) * Math.min(1, dt * 4.5)
+      smoothMouseY += (mouseY - smoothMouseY) * Math.min(1, dt * 4.5)
 
       const keyframes = host.clientWidth < 768 ? MOBILE_KEYFRAMES : DESKTOP_KEYFRAMES
       sampleKeyframes(keyframes, currentScroll, camPos, camLook)
 
       if (!isMobile && !prefersReducedMotion) {
-        camPos.x += mouseX * 0.2
-        camPos.y -= mouseY * 0.1
+        camPos.x += smoothMouseX * 0.24
+        camPos.y -= smoothMouseY * 0.14
       }
 
       camera.position.copy(camPos)
       camera.lookAt(camLook)
 
-      // Act transitions:
-      // 0.00..0.24 = Grounded stationary BMW M5 with smooth camera orbit (NO vertical bobbing, NO sliding floor!)
-      // 0.24..0.82 = Glowing 3D telemetry wave curves on left half
-      // 0.82..1.00 = BMW M5 silhouette smoothly returns
-      const bmwHeroPresence = 1 - THREE.MathUtils.smoothstep(currentScroll, 0.19, 0.29)
-      const bmwReturnPresence = THREE.MathUtils.smoothstep(currentScroll, 0.78, 0.88)
-      const bmwPresence = Math.max(bmwHeroPresence, bmwReturnPresence)
-      const wavePresence =
-        THREE.MathUtils.smoothstep(currentScroll, 0.18, 0.3) *
-        (1 - THREE.MathUtils.smoothstep(currentScroll, 0.82, 0.94))
-
-      bmwAnchor.visible = bmwLoaded && bmwPresence > 0.02
-      if (bmwAnchor.visible) {
-        // Stay planted at y=0 (zero floating bounce!); slide gently only during crossfade out/in
-        const slideOffset =
-          currentScroll < 0.5
-            ? (1 - bmwHeroPresence) * 4.5
-            : -(1 - bmwReturnPresence) * 4.5
-        bmwAnchor.position.set(slideOffset, 0, 0)
-        shadowMat.opacity = 0.95 * bmwPresence
-        contourBlueMat.opacity = 0.58 * bmwPresence
-        contourCoralMat.opacity = 0.85 * bmwPresence
+      // 1. Update traveling light pulses across all neon line shaders
+      for (let i = 0; i < world.materials.length; i++) {
+        world.materials[i].uniforms.uTime.value = elapsedSec
       }
 
-      // Static hero backdrop lines fade gently as telemetry waves take over
-      heroLines.group.visible = bmwPresence > 0.04
-      for (const m of heroLines.mats) {
-        m.opacity = 0.45 * bmwPresence
-      }
-
-      // Madar 3D glowing wave ribbons
-      waveGroup.visible = wavePresence > 0.01
-      if (waveGroup.visible) {
-        const tSec = now * 0.00055
-        for (let idx = 0; idx < ribbons.length; idx++) {
-          const r = ribbons[idx]
-          r.mat.opacity = wavePresence * (idx < 3 ? 0.92 : 0.6)
-          if (!prefersReducedMotion) {
-            r.mesh.position.y = Math.sin(tSec * 1.3 + r.phase) * 0.12
-            r.mesh.scale.y = 0.82 + Math.sin(tSec + r.phase + currentScroll * 5.5) * 0.24
+      // 2. Smooth hover glow on BMW contour zones & subtle dark-blue occluder reaction
+      const activeBmwZone = hoveredBmwZoneRef.current
+      let anyBmwHover = 0
+      for (const zone of Object.keys(bmwZoneHoverLevel)) {
+        const goal = activeBmwZone === zone ? 1 : 0
+        bmwZoneHoverLevel[zone] += (goal - bmwZoneHoverLevel[zone]) * Math.min(1, dt * 9)
+        if (bmwZoneHoverLevel[zone] > anyBmwHover) anyBmwHover = bmwZoneHoverLevel[zone]
+        const mats = world.bmwZoneMaterials[zone]
+        if (mats) {
+          for (let m = 0; m < mats.length; m++) {
+            mats[m].uniforms.uHover.value = bmwZoneHoverLevel[zone]
           }
         }
-        waveGroup.rotation.y = (currentScroll - 0.5) * 0.42
+      }
+      occluderMat.color.copy(occluderBaseColor).lerp(occluderHoverColor, anyBmwHover * 0.55)
+
+      // 3. Gentle breathing on Chapter 01 Gaussian wave curves + hover glow on individual curve pins
+      if (!prefersReducedMotion) {
+        world.waveGroup.scale.y = 0.94 + Math.sin(elapsedSec * 0.75) * 0.06
+      }
+      const activeWavePin = hoveredWavePinRef.current
+      for (let i = 0; i < world.wavePinAnchors.length; i++) {
+        const anchor = world.wavePinAnchors[i]
+        const cur = wavePinHoverLevel[anchor.id] ?? 0
+        const next = cur + ((activeWavePin === anchor.id ? 1 : 0) - cur) * Math.min(1, dt * 9)
+        wavePinHoverLevel[anchor.id] = next
+        anchor.material.uniforms.uHover.value = next
       }
 
-      renderer.render(scene, camera)
+      // 4. Sequential scroll reveal of Chapter 03 concentric coral-orange crossroad rings (frame_018!)
+      for (let i = 0; i < world.crossroadRings.length; i++) {
+        const ringBand = Math.floor(i / 4) // 0, 1, 2
+        const start = 0.705 + ringBand * 0.018
+        const end = start + 0.038
+        const a = THREE.MathUtils.smoothstep(currentScroll, start, end)
+        world.crossroadRings[i].uniforms.uAlpha.value = a * 0.92
+      }
 
-      // Project interactive 3D pins onto screen coordinates during BMW Hero phase
+      // Render frame (with crisp MSAA UnrealBloomPass on desktop!)
+      if (composer) {
+        composer.render()
+      } else {
+        renderer.render(scene, camera)
+      }
+
+      // 5. Project interactive 3D pins onto viewport coordinates
       const w = host.clientWidth
       const h = host.clientHeight
-      const pinVis = bmwLoaded ? Math.max(0, 1 - THREE.MathUtils.smoothstep(currentScroll, 0.13, 0.21)) : 0
+
+      // 5A. BMW Hero Pins (visible at t = 0.00..0.075)
+      const bmwPinVis = Math.max(0, 1 - THREE.MathUtils.smoothstep(currentScroll, 0.045, 0.085))
       for (let idx = 0; idx < BMW_PINS.length; idx++) {
-        const el = pinElsRef.current[idx]
+        const el = bmwPinElsRef.current[idx]
         if (!el) continue
-        if (pinVis < 0.02) {
+        if (bmwPinVis < 0.02) {
           el.style.opacity = "0"
           el.style.pointerEvents = "none"
           continue
         }
         const p = BMW_PINS[idx]
-        pinWorld.set(p.pos[0] + bmwAnchor.position.x, p.pos[1], p.pos[2])
-        pinWorld.project(camera)
-        const sx = (pinWorld.x * 0.5 + 0.5) * w
-        const sy = (-pinWorld.y * 0.5 + 0.5) * h
+        projVec.set(p.pos[0], p.pos[1], p.pos[2])
+        projVec.project(camera)
+        if (projVec.z > 1) {
+          el.style.opacity = "0"
+          el.style.pointerEvents = "none"
+          continue
+        }
+        const sx = (projVec.x * 0.5 + 0.5) * w
+        const sy = (-projVec.y * 0.5 + 0.5) * h
         el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0)`
-        el.style.opacity = pinVis.toFixed(2)
+        el.style.opacity = bmwPinVis.toFixed(2)
+        el.style.pointerEvents = "auto"
+      }
+
+      // 5B. Chapter 01 Wave Curve Pins (visible during Chapter 01 Intro beat t = 0.175..0.255, exact frame_009!)
+      const wavePinVis =
+        THREE.MathUtils.smoothstep(currentScroll, 0.175, 0.20) *
+        (1 - THREE.MathUtils.smoothstep(currentScroll, 0.235, 0.26))
+      for (let idx = 0; idx < world.wavePinAnchors.length; idx++) {
+        const el = wavePinElsRef.current[idx]
+        if (!el) continue
+        if (wavePinVis < 0.02) {
+          el.style.opacity = "0"
+          el.style.pointerEvents = "none"
+          continue
+        }
+        const anchor = world.wavePinAnchors[idx]
+        projVec.set(
+          anchor.point.x,
+          anchor.point.y * world.waveGroup.scale.y,
+          anchor.point.z
+        )
+        projVec.project(camera)
+        if (projVec.z > 1) {
+          el.style.opacity = "0"
+          el.style.pointerEvents = "none"
+          continue
+        }
+        const sx = (projVec.x * 0.5 + 0.5) * w
+        const sy = (-projVec.y * 0.5 + 0.5) * h
+        el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0)`
+        el.style.opacity = wavePinVis.toFixed(2)
         el.style.pointerEvents = "auto"
       }
 
@@ -653,24 +601,22 @@ export function HeroCar3D({ scrollContainerRef, activeStage }: HeroCar3DProps) {
       window.removeEventListener("scroll", onScroll)
       window.removeEventListener("pointermove", onPointerMove)
       document.removeEventListener("visibilitychange", onVisChange)
-      shadowTex.dispose()
-      shadowMat.dispose()
-      edgeDisposables.forEach((d) => d.dispose())
+      world.disposables.forEach((d) => d.dispose())
+      composer?.dispose()
+      renderTarget?.dispose()
       renderer.dispose()
     }
   }, [hasWebgl, scrollContainerRef])
 
-  const chapterNum = activeStage >= 2 ? Math.min(4, activeStage - 1) : 0
-
   return (
-    <div ref={hostRef} className="relative h-full w-full overflow-hidden bg-[#060A3D]">
-      {/* Subtle static deep-midnight horizon glow */}
+    <div ref={hostRef} className="relative h-full w-full overflow-hidden bg-[#040736]">
+      {/* Deep cobalt zenith -> midnight abyss atmosphere matching Madar frame_001 */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0"
         style={{
           background:
-            "radial-gradient(ellipse 72% 48% at 48% 96%, rgba(166,93,180,0.28) 0%, rgba(255,90,54,0.09) 34%, rgba(6,10,61,0) 74%)",
+            "radial-gradient(ellipse 90% 60% at 52% 0%, rgba(16,44,162,0.52) 0%, rgba(6,13,78,0.18) 54%, rgba(3,5,36,0) 100%)",
         }}
       />
 
@@ -680,48 +626,75 @@ export function HeroCar3D({ scrollContainerRef, activeStage }: HeroCar3DProps) {
         className="absolute inset-0 block h-full w-full opacity-0 transition-opacity duration-700"
       />
 
-      {/* Minimal loading pill while BMW GLB streams in */}
-      {hasWebgl && (
-        <div
-          ref={loaderElRef}
+      {/* Crisp SVG line-art fallback if a headless/legacy browser lacks WebGL */}
+      {!hasWebgl && (
+        <svg
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 flex items-center justify-center transition-opacity duration-500"
+          viewBox="0 0 1440 900"
+          preserveAspectRatio="xMidYMid slice"
+          className="pointer-events-none absolute inset-0 h-full w-full opacity-85"
         >
-          <div className="border border-white/15 bg-[#081042]/70 px-4 py-2 font-mono text-[11px] uppercase tracking-widest text-white/70 backdrop-blur-md">
-            Загрузка 3D BMW M5...
-          </div>
-        </div>
+          <defs>
+            <linearGradient id="fbBlue" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#1A6DFF" stopOpacity="0.2" />
+              <stop offset="50%" stopColor="#38BDF8" stopOpacity="0.95" />
+              <stop offset="100%" stopColor="#1A6DFF" stopOpacity="0.25" />
+            </linearGradient>
+            <linearGradient id="fbCoral" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#FF4B20" stopOpacity="0.2" />
+              <stop offset="55%" stopColor="#FFB84D" stopOpacity="0.95" />
+              <stop offset="100%" stopColor="#FF4B20" stopOpacity="0.3" />
+            </linearGradient>
+          </defs>
+          <path d="M-80 650 Q 480 560 880 570 T 1540 690" fill="none" stroke="url(#fbBlue)" strokeWidth="2.5" />
+          <path d="M-80 680 Q 490 585 895 600 T 1540 740" fill="none" stroke="url(#fbCoral)" strokeWidth="2.5" />
+          <path d="M-40 760 Q 420 675 780 715 T 1540 860" fill="none" stroke="url(#fbBlue)" strokeWidth="2" />
+          <path d="M-40 795 Q 420 710 780 755 T 1540 900" fill="none" stroke="url(#fbCoral)" strokeWidth="2" />
+          {/* Clean minimalist BMW fastback line silhouette */}
+          <path
+            d="M365 515 L435 450 Q555 395 725 398 L855 462 L1025 480 Q1075 495 1085 538 L1075 568 L985 568 M845 568 L535 568 M395 568 L350 558 Z"
+            fill="#040736"
+            stroke="#2575FF"
+            strokeWidth="2.2"
+          />
+          <path d="M465 455 Q585 415 715 418 L815 465 L455 468 Z" fill="none" stroke="#38BDF8" strokeWidth="1.6" />
+          <circle cx="465" cy="565" r="56" fill="#040736" stroke="#2575FF" strokeWidth="2.2" />
+          <circle cx="465" cy="565" r="36" fill="none" stroke="#38BDF8" strokeWidth="1.5" />
+          <circle cx="915" cy="565" r="56" fill="#040736" stroke="#2575FF" strokeWidth="2.2" />
+          <circle cx="915" cy="565" r="36" fill="none" stroke="#FF5A36" strokeWidth="1.5" />
+          <path d="M1040 505 L1080 515 L1078 545 L1035 540 Z" fill="none" stroke="#FF5A36" strokeWidth="2.2" />
+          <path d="M356 492 L412 496 L406 516 L352 512 Z" fill="none" stroke="#FF5A36" strokeWidth="2.2" />
+        </svg>
       )}
 
-      {/* Interactive Madar 3D-Projected Hover Pins (Exact Ref #3: split-arc ring + hover frosted telemetry card!) */}
+      {/* 1. Interactive 3D-Projected Hover Pins on Line-Art BMW M5 (Hero Act) */}
       {hasWebgl && (
         <div className="pointer-events-none absolute inset-0 hidden md:block overflow-hidden z-20">
           {BMW_PINS.map((pin, idx) => {
-            const isHovered = hoveredPinId === pin.id
+            const isHovered = hoveredBmwPinId === pin.id
             const popupPosition =
               pin.cardSide === "left"
-                ? "right-[calc(100%+26px)] bottom-[calc(100%-8px)]"
-                : "left-[calc(100%+26px)] bottom-[calc(100%-8px)]"
+                ? "right-[calc(100%+24px)] bottom-[calc(100%-8px)]"
+                : "left-[calc(100%+24px)] bottom-[calc(100%-8px)]"
 
             return (
               <div
                 key={pin.id}
                 ref={(el) => {
-                  pinElsRef.current[idx] = el
+                  bmwPinElsRef.current[idx] = el
                 }}
                 style={{ opacity: 0, pointerEvents: "none" }}
-                onMouseEnter={() => setHoveredPinId(pin.id)}
-                onMouseLeave={() => setHoveredPinId((cur) => (cur === pin.id ? null : cur))}
+                onMouseEnter={() => setHoveredBmwPinId(pin.id)}
+                onMouseLeave={() => setHoveredBmwPinId((cur) => (cur === pin.id ? null : cur))}
                 className="group absolute top-0 left-0 -translate-x-1/2 -translate-y-1/2"
               >
                 <div className="relative flex items-center cursor-pointer">
-                  {/* Madar 44px translucent circle with crisp white split-arc brackets & center dot */}
                   <button
                     type="button"
-                    onClick={() => setHoveredPinId((cur) => (cur === pin.id ? null : pin.id))}
+                    onClick={() => setHoveredBmwPinId((cur) => (cur === pin.id ? null : pin.id))}
                     aria-label={`${pin.labelTop} ${pin.labelBottom}`}
-                    className={`relative flex h-11 w-11 items-center justify-center rounded-full border border-white/25 bg-[#12205A]/45 backdrop-blur-sm transition-transform duration-300 ${
-                      isHovered ? "scale-110 border-white/50 bg-[#1A2B72]/65" : "hover:scale-105"
+                    className={`relative flex h-11 w-11 items-center justify-center rounded-full border border-white/25 bg-[#0C1954]/50 backdrop-blur-sm transition-transform duration-300 ${
+                      isHovered ? "scale-110 border-white/60 bg-[#172C7A]/70" : "hover:scale-105"
                     }`}
                   >
                     <svg
@@ -754,21 +727,19 @@ export function HeroCar3D({ scrollContainerRef, activeStage }: HeroCar3DProps) {
                     />
                   </button>
 
-                  {/* Clean two-line label next to ring (Exact Ref #3: Shipment / Efficiency) */}
                   <div className="ml-2.5 text-[12px] font-light leading-[1.2] text-white/90 drop-shadow-sm whitespace-nowrap select-none">
                     <div>{pin.labelTop}</div>
                     <div>{pin.labelBottom}</div>
                   </div>
 
-                  {/* Interactive Hover Telemetry Card with diagonal leader line & coral left bracket (Exact Ref #3!) */}
+                  {/* Frosted telemetry card with coral/cyan accent bar */}
                   <div
-                    className={`pointer-events-none absolute ${popupPosition} w-[216px] rounded-[2px] border border-white/15 bg-[#101C5C]/76 p-4 backdrop-blur-2xl shadow-[0_18px_42px_rgba(2,5,24,0.55)] transition-all duration-300 ease-out ${
+                    className={`pointer-events-none absolute ${popupPosition} w-[220px] rounded-none border border-white/15 bg-[#0A1754]/80 p-4 backdrop-blur-2xl shadow-[0_18px_42px_rgba(2,5,24,0.6)] transition-all duration-300 ease-out ${
                       isHovered
                         ? "opacity-100 translate-y-0 scale-100"
                         : "opacity-0 translate-y-2 scale-95"
                     }`}
                   >
-                    {/* Coral-orange left corner accent bracket */}
                     <span
                       aria-hidden="true"
                       className={`absolute top-0 bottom-0 left-0 w-[2px] ${
@@ -793,17 +764,66 @@ export function HeroCar3D({ scrollContainerRef, activeStage }: HeroCar3DProps) {
         </div>
       )}
 
-      {/* Exact Madar bottom-left 01 | 04 square frosted badge */}
+      {/* 2. Interactive 3D-Projected Hover Pins Perched Directly on Chapter 01 Wave Peaks (Exact frame_009!) */}
+      {hasWebgl && (
+        <div className="pointer-events-none absolute inset-0 hidden md:block overflow-hidden z-20">
+          {WAVE_PINS_META.map((wp, idx) => {
+            const isHovered = hoveredWavePinId === wp.id
+            return (
+              <div
+                key={wp.id}
+                ref={(el) => {
+                  wavePinElsRef.current[idx] = el
+                }}
+                style={{ opacity: 0, pointerEvents: "none" }}
+                onMouseEnter={() => setHoveredWavePinId(wp.id)}
+                onMouseLeave={() => setHoveredWavePinId((cur) => (cur === wp.id ? null : cur))}
+                className="absolute top-0 left-0 -translate-x-1/2 -translate-y-1/2"
+              >
+                <div className="relative flex flex-col items-center cursor-pointer">
+                  <div
+                    className={`mb-2 whitespace-nowrap px-2.5 py-1 text-[11px] font-light tracking-wide transition-all duration-250 ${
+                      isHovered
+                        ? "border border-white/20 bg-[#0D1E66]/85 text-white backdrop-blur-xl -translate-y-0.5"
+                        : "text-white/75"
+                    }`}
+                  >
+                    <span className="font-normal text-white">{wp.labelTop}</span>{" "}
+                    <span className="text-sky-300">{wp.labelBottom}</span>
+                    {isHovered && (
+                      <div className="mt-0.5 font-mono text-[10px] text-[#FF5A36]">{wp.metric}</div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setHoveredWavePinId((cur) => (cur === wp.id ? null : wp.id))}
+                    aria-label={`${wp.labelTop} ${wp.labelBottom}`}
+                    className={`flex h-7 w-7 items-center justify-center rounded-full border transition-all duration-300 ${
+                      isHovered
+                        ? "scale-125 border-white bg-[#FF5A36]/80 shadow-[0_0_24px_rgba(255,90,54,0.8)]"
+                        : "border-white/40 bg-[#14256B]/65 backdrop-blur-sm hover:border-white/80"
+                    }`}
+                  >
+                    <span className="h-1.5 w-1.5 rounded-full bg-white" />
+                  </button>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      )}
+
+      {/* Exact Madar bottom-left 01 | 04 square translucent chapter badge */}
       <div
         aria-hidden="true"
-        className={`pointer-events-none absolute bottom-5 left-5 hidden lg:grid grid-cols-2 items-center border border-white/10 bg-[#142058]/55 backdrop-blur-xl font-mono text-[11px] transition-opacity duration-500 ${
-          chapterNum > 0 ? "opacity-100" : "opacity-0"
+        className={`pointer-events-none absolute bottom-5 left-5 hidden lg:grid grid-cols-2 items-center border border-white/12 bg-[#142058]/55 backdrop-blur-xl font-mono text-[11px] transition-opacity duration-500 ${
+          activeChapter > 0 ? "opacity-100" : "opacity-0"
         }`}
       >
-        <span className="px-3 py-2 text-white font-semibold">
-          {String(Math.max(1, chapterNum)).padStart(2, "0")}
-        </span>
-        <span className="border-l border-white/10 px-3 py-2 text-white/45">04</span>
+        <div className="px-2.5 py-1.5 text-white border-r border-white/12">
+          0{activeChapter || 1}
+        </div>
+        <div className="px-2.5 py-1.5 text-white/45 pt-3">04</div>
       </div>
     </div>
   )
