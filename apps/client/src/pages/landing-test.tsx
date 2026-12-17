@@ -11,7 +11,6 @@ import {
   Disc,
   ExternalLink,
   FileText,
-  Fuel,
   Plus,
   QrCode,
   Smartphone,
@@ -21,13 +20,12 @@ import {
 import { useAuthStore } from "@/lib/auth-store"
 import { BrandLogo } from "@/components/brand-logo"
 import { MadarHeader } from "@/components/landing/madar-header"
-import { HeroCarStage } from "@/components/landing/hero-car-stage"
+import { HeroCar3D } from "@/components/landing/hero-car-3d"
 import { IvanychTerminal } from "@/components/landing/ivanych-terminal"
 import {
   BATTLE_COMPARISON,
   BRAND_CARDS,
   CASE_PROJECTS,
-  CHAPTER_TITLES,
   FAQ_LIST,
   KEY_FIGURES,
 } from "@/components/landing/landing-data"
@@ -39,17 +37,17 @@ export function LandingTestPage() {
   const [activeCaseIdx, setActiveCaseIdx] = useState<number>(0)
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0)
 
+  const heroScrollRef = useRef<HTMLElement>(null)
   const brandsStripRef = useRef<HTMLDivElement>(null)
   const heroTriggerRef = useRef<HTMLDivElement>(null)
   const chapterRefs = useRef<Array<HTMLElement | null>>([])
   const lightSectionRefs = useRef<Array<HTMLElement | null>>([])
 
-  // Keep landing theme deterministic (explicit dark/light Swiss sections)
   useEffect(() => {
     document.documentElement.classList.remove("dark")
   }, [])
 
-  // Lightweight IntersectionObserver for active chapter sync (zero scroll-event React churn)
+  // Active chapter observer (drives 3D pin highlights & progress bar with zero scroll-event React churn)
   useEffect(() => {
     const heroEl = heroTriggerRef.current
     const els = chapterRefs.current.filter((el): el is HTMLElement => el !== null)
@@ -74,7 +72,7 @@ export function LandingTestPage() {
     return () => observer.disconnect()
   }, [])
 
-  // Lightweight IntersectionObserver for Header dark/light adaptation over white sections
+  // Header light/dark adaptation over white sections
   useEffect(() => {
     const lightSections = lightSectionRefs.current.filter((el): el is HTMLElement => el !== null)
     if (lightSections.length === 0) return
@@ -83,11 +81,8 @@ export function LandingTestPage() {
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
-          if (entry.isIntersecting) {
-            visibleLight.add(entry.target)
-          } else {
-            visibleLight.delete(entry.target)
-          }
+          if (entry.isIntersecting) visibleLight.add(entry.target)
+          else visibleLight.delete(entry.target)
         }
         setIsLightHeader(visibleLight.size > 0)
       },
@@ -98,17 +93,8 @@ export function LandingTestPage() {
     return () => observer.disconnect()
   }, [])
 
-  const scrollToChapter = (chapterIndex: number) => {
-    const target = chapterRefs.current[chapterIndex - 1]
-    if (target) {
-      target.scrollIntoView({ behavior: "smooth", block: "center" })
-    }
-  }
-
   const scrollBrands = (direction: -1 | 1) => {
-    const el = brandsStripRef.current
-    if (!el) return
-    el.scrollBy({ left: direction * 340, behavior: "smooth" })
+    brandsStripRef.current?.scrollBy({ left: direction * 340, behavior: "smooth" })
   }
 
   const activeCase = CASE_PROJECTS[activeCaseIdx] || CASE_PROJECTS[0]
@@ -125,135 +111,65 @@ export function LandingTestPage() {
       <MadarHeader isAuthed={isAuthed} isLightSurface={isLightHeader} />
 
       {/* ================================================================= */}
-      {/* 01 / DARK CINEMATIC HERO + STICKY SCROLL-CHAPTERS (#060A3D)       */}
+      {/* 01 / FULL-SCREEN 100vw×100svh STICKY 3D WEBGL STAGE + CHAPTERS    */}
       {/* ================================================================= */}
-      <section className="relative bg-[#060A3D] text-white">
-        {/* Static subtle violet/coral horizon glow (zero animated filter blur = 60fps on iGPU) */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-[100svh]"
-          style={{
-            background:
-              "radial-gradient(ellipse 68% 45% at 50% 96%, rgba(166,93,180,0.28) 0%, rgba(255,90,54,0.10) 35%, rgba(6,10,61,0) 75%)",
-          }}
-        />
+      <section ref={heroScrollRef} className="relative bg-[#060A3D] text-white">
+        {/* Sticky 100vw × 100svh Three.js WebGL Viewport (pinned across Hero + all 4 Chapters) */}
+        <div className="sticky top-0 z-0 h-[100svh] w-full overflow-hidden">
+          <HeroCar3D scrollContainerRef={heroScrollRef} activeChapter={activeChapter} />
+        </div>
 
-        {/* 1A / HERO OPENING VIEWPORT */}
-        <div
-          ref={heroTriggerRef}
-          data-chapter="0"
-          className="relative z-10 mx-auto flex min-h-[100svh] lg:h-[100svh] lg:min-h-[680px] lg:max-h-[960px] max-w-[1480px] flex-col justify-between px-4 pt-20 pb-6 sm:px-8 sm:pt-20 lg:pt-14 xl:pt-20 sm:pb-7 lg:px-10"
-        >
-          {/* Top-right Monumental Swiss Display H1 */}
-          <div className="flex flex-col lg:items-end lg:text-right pt-1">
-            <h1 className="font-light tracking-[-0.04em] leading-[0.94] text-[42px] sm:text-[64px] md:text-[72px] lg:text-[70px] xl:text-[92px]">
-              <span className="block text-[#FF5A36]">Цифровой</span>
-              <span className="block text-white">Гараж</span>
-              <span className="block text-white">Автомобиля</span>
-            </h1>
-          </div>
+        {/* Scrollable Content Layer floating cleanly over the sticky 3D stage */}
+        <div className="relative z-10 -mt-[100svh] pointer-events-none">
+          {/* 1A / FULL-VIEWPORT HERO OPENING (exact 100svh — zero Chapter 01 peeking on any monitor!) */}
+          <div
+            ref={heroTriggerRef}
+            data-chapter="0"
+            className="flex h-[100svh] w-full flex-col justify-between px-4 pt-20 pb-6 sm:px-8 sm:pt-20 sm:pb-8 lg:px-10"
+          >
+            {/* Top-Right Monumental Swiss Display H1 */}
+            <div className="flex flex-col items-start lg:items-end lg:text-right pt-2 sm:pt-4">
+              <h1 className="font-light tracking-[-0.04em] leading-[0.94] text-[44px] sm:text-[68px] md:text-[84px] lg:text-[96px] xl:text-[118px]">
+                <span className="block text-[#FF5A36]">Цифровой</span>
+                <span className="block text-white">Гараж</span>
+                <span className="block text-white">Автомобиля</span>
+              </h1>
+            </div>
 
-          {/* Mobile/Tablet Hero Car Telemetry Stage (shown inline above intro card on < lg) */}
-          <div className="my-5 lg:hidden">
-            <HeroCarStage activeChapter={activeChapter} onSelectChapter={scrollToChapter} compact />
-          </div>
-
-          {/* Desktop Center-Left Car Visual + Bottom-Left Frosted Intro Card */}
-          <div className="mt-auto grid grid-cols-1 lg:grid-cols-12 items-end gap-5 lg:gap-8">
-            {/* Bottom-Left Madar Intro Card */}
-            <div className="lg:col-span-4 rounded-md border border-white/10 bg-[#101B4D]/82 p-5 sm:p-6 flex flex-col justify-between min-h-[188px] lg:min-h-[220px]">
-              <p className="text-[14px] sm:text-[15px] lg:text-[16px] font-light leading-[1.46] text-white/90">
+            {/* Bottom-Left Madar Frosted Intro Card */}
+            <div className="pointer-events-auto w-full max-w-[400px] rounded-md border border-white/10 bg-[#101B50]/68 p-5 sm:p-7 backdrop-blur-md flex flex-col justify-between min-h-[190px] sm:min-h-[230px]">
+              <p className="text-[14px] sm:text-[16px] font-light leading-[1.48] text-white/90">
                 Умный онлайн-учёт расходов, электронная сервисная книжка и контроль ТО с личным
                 AI-механиком Иванычем. Фиксируйте заправки за 2 секунды, находите OEM-запчасти и
                 сохраняйте чеки навсегда.
               </p>
 
               <div className="mt-5 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-white/60">
+                <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-white/65">
                   <span className="h-2 w-2 rounded-full bg-emerald-400" />
                   <span>Иваныч онлайн · 100+ марок</span>
                 </div>
                 <a
                   href="#capabilities"
                   aria-label="Перейти к возможностям"
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-white/18 bg-white/6 text-white/90 hover:bg-white/14 transition-colors"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-white/20 bg-white/8 text-white/90 hover:bg-white/16 transition-colors"
                 >
                   <ArrowDown className="h-4 w-4" />
                 </a>
               </div>
             </div>
-
-            {/* Desktop Hero Car Preview (frameless floating inside midnight stage) */}
-            <div className="hidden lg:block lg:col-span-8">
-              <HeroCarStage activeChapter={0} onSelectChapter={scrollToChapter} frameless />
-            </div>
-          </div>
-        </div>
-
-        {/* 1B / STICKY SCROLL-CHAPTERS STAGE (DESKTOP STICKY SPLIT / MOBILE CLEAN STACK) */}
-        <div
-          id="capabilities"
-          className="scroll-mt-20 relative z-10 mx-auto max-w-[1480px] px-4 py-14 sm:px-8 lg:px-10 lg:py-20"
-        >
-          {/* Section micro-header on mobile */}
-          <div className="mb-8 flex items-center justify-between border-b border-white/10 pb-4 lg:hidden">
-            <span className="font-mono text-xs uppercase tracking-widest text-[#FF5A36]">
-              Платформа AutoNotes
-            </span>
-            <span className="font-mono text-xs text-white/50">01 — 04</span>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-8 items-start">
-            {/* LEFT STICKY VISUAL COLUMN (Desktop only — zero sticky trapping on mobile!) */}
-            <div className="hidden lg:flex lg:col-span-6 lg:sticky lg:top-0 lg:h-screen flex-col justify-center pr-2">
-              <div className="mb-5 flex items-baseline justify-between">
-                <div>
-                  <div className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#FF5A36]">
-                    {CHAPTER_TITLES[Math.max(0, activeChapter - 1)]?.index || "01"} / ЭКОСИСТЕМА
-                  </div>
-                  <div className="mt-1 text-2xl font-light tracking-tight text-white">
-                    {CHAPTER_TITLES[Math.max(0, activeChapter - 1)]?.label || "AI-механик Иваныч"}
-                  </div>
-                </div>
-                <span className="font-mono text-xs text-white/45">
-                  {String(Math.max(1, activeChapter)).padStart(2, "0")} / 04
-                </span>
-              </div>
-
-              <HeroCarStage
-                activeChapter={Math.max(1, activeChapter)}
-                onSelectChapter={scrollToChapter}
-              />
-
-              {/* Subtle chapter quick-jump rail under car */}
-              <div className="mt-5 grid grid-cols-4 gap-2">
-                {CHAPTER_TITLES.map((ch, idx) => {
-                  const isCurrent = Math.max(1, activeChapter) === idx + 1
-                  return (
-                    <button
-                      key={ch.id}
-                      type="button"
-                      onClick={() => scrollToChapter(idx + 1)}
-                      className={`text-left rounded-md border px-2.5 py-2 transition-colors ${
-                        isCurrent
-                          ? "border-[#FF5A36]/70 bg-[#FF5A36]/12 text-white"
-                          : "border-white/10 bg-white/4 text-white/55 hover:border-white/25 hover:text-white/90"
-                      }`}
-                    >
-                      <div className="font-mono text-[10px] text-[#FF5A36]">{ch.index}</div>
-                      <div className="mt-0.5 text-[11px] font-medium truncate">{ch.label}</div>
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-
-            {/* RIGHT CHAPTER CARDS COLUMN (with vertical Madar progress hairline on desktop) */}
-            <div className="lg:col-span-6 relative lg:pl-8 space-y-6 lg:space-y-10">
-              {/* Vertical segmented progress rail (Desktop, echoing madar_02.png) */}
+          {/* 1B / FLOATING RIGHT-SIDE CHAPTER CARDS (Madar scroll-driven 3D story!) */}
+          <div
+            id="capabilities"
+            className="scroll-mt-20 mx-auto max-w-[1480px] px-4 pt-16 pb-28 sm:px-8 lg:px-10 lg:pt-[18vh] lg:pb-[24vh]"
+          >
+            <div className="relative lg:ml-auto lg:w-[48%] xl:w-[45%] max-w-[640px] space-y-12 lg:space-y-[34vh]">
+              {/* Vertical segmented progress hairline on left edge of floating chapters (Desktop) */}
               <div
                 aria-hidden="true"
-                className="hidden lg:block pointer-events-none absolute top-0 bottom-0 left-0"
+                className="hidden lg:block pointer-events-none absolute top-0 bottom-0 -left-6"
               >
                 <div className="sticky top-28 flex h-36 flex-col gap-2">
                   {[1, 2, 3, 4].map((num) => (
@@ -274,58 +190,26 @@ export function LandingTestPage() {
                   chapterRefs.current[0] = el
                 }}
                 data-chapter="1"
-                className="rounded-md border border-white/10 bg-[#101B50]/85 p-5 sm:p-8 flex flex-col justify-between"
+                className="pointer-events-auto rounded-md border border-white/12 bg-[#0E194D]/80 backdrop-blur-md p-5 sm:p-8 flex flex-col justify-between shadow-[0_24px_64px_rgba(2,5,24,0.45)]"
               >
                 <div>
                   <div className="flex items-center justify-between gap-2 font-mono text-[11px] uppercase tracking-widest text-[#FF5A36]">
-                    <span>01 · Реальный интеллект</span>
-                    <span className="text-white/45">2 сек на запись</span>
+                    <span>01 · AI-механик в реальном времени</span>
+                    <span className="text-white/50">2 сек на запись</span>
                   </div>
                   <h2 className="mt-3 text-2xl sm:text-4xl font-light tracking-[-0.03em] leading-[1.08] text-white">
                     AI-механик Иваныч в кармане
                   </h2>
 
-                  {/* Telemetry mini-strip */}
-                  <div className="mt-5 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                    <div className="rounded-lg border border-white/10 bg-[#08103D]/80 px-3 py-2.5">
-                      <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase text-white/55">
-                        <Fuel className="h-3.5 w-3.5 text-[#FF5A36]" />
-                        Масло 5W-30
-                      </div>
-                      <div className="mt-1 font-mono text-xs font-semibold text-white">
-                        Осталось 600 км
-                      </div>
-                    </div>
-                    <div className="rounded-lg border border-white/10 bg-[#08103D]/80 px-3 py-2.5">
-                      <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase text-white/55">
-                        <Disc className="h-3.5 w-3.5 text-sky-400" />
-                        Протектор шин
-                      </div>
-                      <div className="mt-1 font-mono text-xs font-semibold text-emerald-300">
-                        6.8 / 7.2 мм
-                      </div>
-                    </div>
-                    <div className="rounded-lg border border-white/10 bg-[#08103D]/80 px-3 py-2.5">
-                      <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase text-white/55">
-                        <Boxes className="h-3.5 w-3.5 text-sky-300" />
-                        Склад гаража
-                      </div>
-                      <div className="mt-1 font-mono text-xs font-semibold text-white">
-                        Mann W81180
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Interactive Chat Terminal */}
                   <div className="mt-5">
                     <IvanychTerminal />
                   </div>
                 </div>
 
                 <div className="mt-6 pt-5 border-t border-white/12 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-                  <p className="text-sm font-light leading-relaxed text-white/75 max-w-md">
-                    Иваныч помнит одометр, следит за межсервисными интервалами и подбирает точные
-                    OEM-артикулы со ссылками на Autodoc.ru.
+                  <p className="text-sm font-light leading-relaxed text-white/80">
+                    Иваныч помнит одометр, следит за регламентом ТО и находит точные OEM-артикулы
+                    со ссылками на Autodoc.ru.
                   </p>
                   <Link
                     to={ctaTarget}
@@ -344,59 +228,59 @@ export function LandingTestPage() {
                   chapterRefs.current[1] = el
                 }}
                 data-chapter="2"
-                className="rounded-md border border-white/10 bg-[#101B50]/85 p-5 sm:p-8 flex flex-col justify-between"
+                className="pointer-events-auto rounded-md border border-white/12 bg-[#0E194D]/80 backdrop-blur-md p-5 sm:p-8 flex flex-col justify-between shadow-[0_24px_64px_rgba(2,5,24,0.45)]"
               >
                 <div>
                   <div className="flex items-center justify-between gap-2 font-mono text-[11px] uppercase tracking-widest text-sky-300">
                     <span>02 · Контроль владения</span>
-                    <span className="text-white/45">WebP · Склад · Шины</span>
+                    <span className="text-white/50">WebP · Склад · Шины</span>
                   </div>
                   <h2 className="mt-3 text-2xl sm:text-4xl font-light tracking-[-0.03em] leading-[1.08] text-white">
                     Чеки с камеры, склад запчастей и сезонные шины
                   </h2>
 
                   <div className="mt-6 space-y-3">
-                    <div className="rounded-xl border border-white/10 bg-[#08103D]/80 p-4 flex items-start gap-3.5">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#FF5A36]/15 text-[#FF5A36]">
-                        <Camera className="h-5 w-5" />
+                    <div className="rounded-lg border border-white/10 bg-[#070E3B]/75 p-4 flex items-start gap-3.5">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-[#FF5A36]/15 text-[#FF5A36]">
+                        <Camera className="h-4 w-4" />
                       </div>
                       <div className="min-w-0">
                         <div className="text-sm font-medium text-white">
                           Оцифровка чеков в WebP 1600px
                         </div>
-                        <p className="mt-1 text-xs leading-relaxed text-white/65">
-                          Снимите чек на АЗС или заказ-наряд в сервисе. Фото сжимается без потери
-                          чёткости печатей и больше не выцветет в бардачке.
+                        <p className="mt-1 text-xs leading-relaxed text-white/70">
+                          Фото сжимается на лету без потери чёткости печатей и привязывается к
+                          истории автомобиля навсегда.
                         </p>
                       </div>
                     </div>
 
-                    <div className="rounded-xl border border-white/10 bg-[#08103D]/80 p-4 flex items-start gap-3.5">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-sky-400/15 text-sky-300">
-                        <Boxes className="h-5 w-5" />
+                    <div className="rounded-lg border border-white/10 bg-[#070E3B]/75 p-4 flex items-start gap-3.5">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-sky-400/15 text-sky-300">
+                        <Boxes className="h-4 w-4" />
                       </div>
                       <div className="min-w-0">
                         <div className="text-sm font-medium text-white">
                           Гаражный склад без повторных покупок
                         </div>
-                        <p className="mt-1 text-xs leading-relaxed text-white/65">
-                          Учёт уже купленных фильтров, колодок и масел. Иваныч напомнит, что лежит
-                          на полке, и выгрузит выборочный список запчастей без цен в 1 клик.
+                        <p className="mt-1 text-xs leading-relaxed text-white/70">
+                          Иваныч знает остатки фильтров и масел на полке и выгрузит выборочный
+                          список запчастей без цен.
                         </p>
                       </div>
                     </div>
 
-                    <div className="rounded-xl border border-white/10 bg-[#08103D]/80 p-4 flex items-start gap-3.5">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-400/15 text-emerald-300">
-                        <Disc className="h-5 w-5" />
+                    <div className="rounded-lg border border-white/10 bg-[#070E3B]/75 p-4 flex items-start gap-3.5">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-emerald-400/15 text-emerald-300">
+                        <Disc className="h-4 w-4" />
                       </div>
                       <div className="min-w-0">
                         <div className="text-sm font-medium text-white">
                           Сезонный учёт шин и протектора в мм
                         </div>
-                        <p className="mt-1 text-xs leading-relaxed text-white/65">
+                        <p className="mt-1 text-xs leading-relaxed text-white/70">
                           Пробег летнего и зимнего комплектов, глубина протектора и место хранения
-                          колёс всегда под рукой.
+                          колёс под контролем.
                         </p>
                       </div>
                     </div>
@@ -404,9 +288,9 @@ export function LandingTestPage() {
                 </div>
 
                 <div className="mt-6 pt-5 border-t border-white/12 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-                  <p className="text-sm font-light leading-relaxed text-white/75 max-w-md">
-                    Вся техническая жизнь автомобиля — от одометра до полки в гараже — собрана в
-                    единой системе.
+                  <p className="text-sm font-light leading-relaxed text-white/80">
+                    Вся техническая жизнь автомобиля — от одометра до полки в гараже — в одной
+                    системе.
                   </p>
                   <Link
                     to={ctaTarget}
@@ -425,7 +309,7 @@ export function LandingTestPage() {
                   chapterRefs.current[2] = el
                 }}
                 data-chapter="3"
-                className="rounded-md border border-white/10 bg-[#101B50]/85 p-5 sm:p-8 flex flex-col justify-between"
+                className="pointer-events-auto rounded-md border border-white/12 bg-[#0E194D]/80 backdrop-blur-md p-5 sm:p-8 flex flex-col justify-between shadow-[0_24px_64px_rgba(2,5,24,0.45)]"
               >
                 <div>
                   <div className="flex items-center justify-between gap-2 font-mono text-[11px] uppercase tracking-widest text-[#FF5A36]">
@@ -436,8 +320,7 @@ export function LandingTestPage() {
                     Заказ-наряды PDF, список запчастей и паспорт авто
                   </h2>
 
-                  {/* Crisp minimalist document preview mockup */}
-                  <div className="mt-6 rounded-xl border border-white/15 bg-white text-[#060A3D] p-4 sm:p-5 shadow-lg">
+                  <div className="mt-6 rounded-lg border border-white/15 bg-white text-[#060A3D] p-4 sm:p-5 shadow-lg">
                     <div className="flex items-center justify-between border-b border-slate-200 pb-3 gap-2">
                       <div className="flex items-center gap-2 min-w-0">
                         <BrandLogo className="h-6 w-6" />
@@ -450,7 +333,7 @@ export function LandingTestPage() {
                       </span>
                     </div>
 
-                    <div className="mt-3 grid grid-cols-2 gap-2 rounded-lg bg-slate-50 p-2.5 text-[11px]">
+                    <div className="mt-3 grid grid-cols-2 gap-2 rounded-md bg-slate-50 p-2.5 text-[11px]">
                       <div>
                         <span className="text-slate-400 block text-[10px]">Автомобиль</span>
                         <span className="font-semibold">BMW 320d G20 (2020)</span>
@@ -486,9 +369,9 @@ export function LandingTestPage() {
                 </div>
 
                 <div className="mt-6 pt-5 border-t border-white/12 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-                  <p className="text-sm font-light leading-relaxed text-white/75 max-w-md">
-                    Формируйте заказ-наряд по одному визиту или сводно по всему ТО, отправляйте
-                    список запчастей в магазин без цен и делитесь публичной страницей при продаже.
+                  <p className="text-sm font-light leading-relaxed text-white/80">
+                    Заказ-наряды по одному визиту или сводно по ТО, список запчастей без цен и
+                    публичная страница для продажи авто.
                   </p>
                   <Link
                     to={ctaTarget}
@@ -507,43 +390,43 @@ export function LandingTestPage() {
                   chapterRefs.current[3] = el
                 }}
                 data-chapter="4"
-                className="rounded-md border border-white/10 bg-[#101B50]/85 p-5 sm:p-8 flex flex-col justify-between"
+                className="pointer-events-auto rounded-md border border-white/12 bg-[#0E194D]/80 backdrop-blur-md p-5 sm:p-8 flex flex-col justify-between shadow-[0_24px_64px_rgba(2,5,24,0.45)]"
               >
                 <div>
                   <div className="flex items-center justify-between gap-2 font-mono text-[11px] uppercase tracking-widest text-emerald-300">
                     <span>04 · Мобильный доступ</span>
-                    <span className="text-white/45">iOS & Android</span>
+                    <span className="text-white/50">iOS & Android</span>
                   </div>
                   <h2 className="mt-3 text-2xl sm:text-4xl font-light tracking-[-0.03em] leading-[1.08] text-white">
                     PWA-приложение на экран смартфона в один клик
                   </h2>
 
                   <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div className="rounded-xl border border-white/10 bg-[#08103D]/80 p-4">
+                    <div className="rounded-lg border border-white/10 bg-[#070E3B]/75 p-4">
                       <Smartphone className="h-5 w-5 text-[#FF5A36]" />
                       <div className="mt-3 text-sm font-medium text-white">
                         Без App Store и Google Play
                       </div>
-                      <p className="mt-1 text-xs leading-relaxed text-white/65">
-                        Устанавливается прямо из браузера Safari или Chrome за 3 секунды и
-                        открывается на весь экран как нативное приложение.
+                      <p className="mt-1 text-xs leading-relaxed text-white/70">
+                        Устанавливается из Safari или Chrome за 3 секунды и открывается как нативное
+                        приложение.
                       </p>
                     </div>
-                    <div className="rounded-xl border border-white/10 bg-[#08103D]/80 p-4">
+                    <div className="rounded-lg border border-white/10 bg-[#070E3B]/75 p-4">
                       <WifiOff className="h-5 w-5 text-sky-300" />
                       <div className="mt-3 text-sm font-medium text-white">
                         Работает даже на трассе
                       </div>
-                      <p className="mt-1 text-xs leading-relaxed text-white/65">
-                        Мгновенный запуск и доступ к бортовому журналу, одометру и сохранённому
-                        складу запчастей в офлайн-режиме.
+                      <p className="mt-1 text-xs leading-relaxed text-white/70">
+                        Мгновенный запуск и доступ к журналу расходов, одометру и складу запчастей
+                        в офлайн-режиме.
                       </p>
                     </div>
                   </div>
                 </div>
 
                 <div className="mt-6 pt-5 border-t border-white/12 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-                  <p className="text-sm font-light leading-relaxed text-white/75 max-w-md">
+                  <p className="text-sm font-light leading-relaxed text-white/80">
                     Базовый функционал — учёт расходов, одометр, Иваныч, склад и заказ-наряды PDF —
                     доступен бесплатно.
                   </p>
@@ -572,7 +455,6 @@ export function LandingTestPage() {
         className="scroll-mt-16 bg-white text-[#060A3D] py-20 sm:py-28 lg:py-32"
       >
         <div className="mx-auto max-w-[1480px] px-4 sm:px-8 lg:px-10">
-          {/* Madar right-offset monumental heading */}
           <div className="grid grid-cols-1 lg:grid-cols-12 items-end gap-6">
             <div className="lg:col-span-5">
               <div className="font-mono text-xs uppercase tracking-[0.16em] text-[#FF5A36]">
@@ -592,7 +474,6 @@ export function LandingTestPage() {
             </div>
           </div>
 
-          {/* Desktop prev/next controls */}
           <div className="mt-10 flex items-center justify-between gap-4">
             <span className="font-mono text-[11px] uppercase tracking-wider text-[#172E64]/50">
               Европа · Корея · Япония · Китай
@@ -617,7 +498,6 @@ export function LandingTestPage() {
             </div>
           </div>
 
-          {/* Horizontal Swiss architectural brand cards strip */}
           <div
             ref={brandsStripRef}
             className="mt-5 flex gap-4 overflow-x-auto pb-4 no-scrollbar snap-x snap-mandatory"
@@ -653,7 +533,6 @@ export function LandingTestPage() {
         id="figures"
         className="scroll-mt-16 relative overflow-hidden bg-[#0E3A7A] text-white py-20 sm:py-28 lg:py-32"
       >
-        {/* Optimized responsive WebP architectural backdrop (23KB desktop / 8KB mobile) */}
         <picture>
           <source media="(max-width: 767px)" srcSet="/landing/key-figures-bg-sm.webp" />
           <img
@@ -667,7 +546,6 @@ export function LandingTestPage() {
         </picture>
 
         <div className="relative z-10 mx-auto max-w-[1480px] px-4 sm:px-8 lg:px-10 flex flex-col justify-between min-h-[600px] sm:min-h-[680px]">
-          {/* Top-right giant white Swiss title */}
           <div className="flex justify-start md:justify-end">
             <h2 className="font-light tracking-[-0.04em] leading-[0.95] text-[48px] sm:text-[76px] lg:text-[104px] text-white md:text-right">
               Ключевые
@@ -676,7 +554,6 @@ export function LandingTestPage() {
             </h2>
           </div>
 
-          {/* Bottom 3 Asymmetric Metric Cards (exact Madar 3 / 3 / 6 rhythm) */}
           <div className="mt-14 grid grid-cols-1 md:grid-cols-12 gap-4">
             {KEY_FIGURES.map((fig) => {
               const cardStyle =
@@ -725,7 +602,6 @@ export function LandingTestPage() {
 
         <div className="relative z-10 mx-auto max-w-[1480px] px-4 sm:px-8 lg:px-10">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-end">
-            {/* Left column stays unobstructed over the top-down car; clean bottom-left badge on desktop */}
             <div className="lg:col-span-5 flex flex-col justify-end">
               <div className="inline-flex w-fit items-center gap-2 rounded-md border border-white/15 bg-[#060A3D]/88 px-3.5 py-2 font-mono text-[11px] uppercase tracking-widest text-white backdrop-blur-sm">
                 <span>Реальные кейсы</span>
@@ -733,9 +609,7 @@ export function LandingTestPage() {
               </div>
             </div>
 
-            {/* Right dark architectural translucent case card (exact Madar composition) */}
             <div className="lg:col-span-7 rounded-md border border-white/15 bg-[#1B2133]/92 backdrop-blur-md p-6 sm:p-9 lg:p-10 shadow-[0_24px_64px_rgba(6,10,61,0.35)]">
-              {/* Interactive Case Switcher Tabs */}
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap gap-1.5">
                   {CASE_PROJECTS.map((proj, idx) => (
@@ -758,7 +632,6 @@ export function LandingTestPage() {
                 </span>
               </div>
 
-              {/* Active Case Headline */}
               <div className="mt-6">
                 <div className="font-mono text-[11px] uppercase tracking-wider text-sky-300">
                   {activeCase.car} · {activeCase.tag}
@@ -768,10 +641,8 @@ export function LandingTestPage() {
                 </h2>
               </div>
 
-              {/* Madar hairline divider */}
               <div className="my-6 h-px w-full bg-white/20" />
 
-              {/* Authentic dialog inside case */}
               <div className="space-y-3 text-sm sm:text-[15px] font-light leading-relaxed">
                 <p className="text-white/70">
                   <span className="font-medium text-white">Владелец:</span> «{activeCase.dialog.user}»
@@ -782,16 +653,13 @@ export function LandingTestPage() {
                 </p>
               </div>
 
-              {/* Metrics Row (readable on 390px without truncation) */}
               <div className="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 {activeCase.metrics.map((m) => (
                   <div
                     key={m.label}
                     className="rounded-md border border-white/12 bg-white/6 px-3.5 py-2.5 flex sm:block items-center justify-between gap-2"
                   >
-                    <div className="font-mono text-[10px] uppercase text-white/60">
-                      {m.label}
-                    </div>
+                    <div className="font-mono text-[10px] uppercase text-white/60">{m.label}</div>
                     <div className="sm:mt-1 font-mono text-xs sm:text-sm font-semibold text-white whitespace-nowrap">
                       {m.value}
                     </div>
@@ -799,7 +667,6 @@ export function LandingTestPage() {
                 ))}
               </div>
 
-              {/* Bottom action buttons */}
               <div className="mt-7 flex flex-wrap items-center gap-3">
                 <a
                   href={activeCase.partLink}
@@ -824,7 +691,7 @@ export function LandingTestPage() {
       </section>
 
       {/* ================================================================= */}
-      {/* 05 / LIGHT SWISS EDITORIAL: БАТТЛ + FAQ (MADAR REQUEST RHYTHM)    */}
+      {/* 05 / LIGHT SWISS EDITORIAL: БАТТЛ + FAQ                           */}
       {/* ================================================================= */}
       <section
         id="battle"
@@ -834,7 +701,6 @@ export function LandingTestPage() {
         className="scroll-mt-16 bg-white text-[#172E64] py-20 sm:py-28 lg:py-32"
       >
         <div className="mx-auto max-w-[1480px] px-4 sm:px-8 lg:px-10">
-          {/* 5A / BATTLE COMPARISON */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
             <div className="lg:col-span-4">
               <h2 className="font-light tracking-[-0.04em] leading-[0.95] text-[46px] sm:text-[64px] lg:text-[74px] text-[#172E64]">
@@ -849,7 +715,6 @@ export function LandingTestPage() {
 
             <div className="lg:col-span-8">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {/* Notebook */}
                 <div className="rounded-md border border-[#172E64]/12 bg-[#F6F7FB] p-5 sm:p-6 flex flex-col justify-between">
                   <div>
                     <div className="flex items-center justify-between font-mono text-[11px] uppercase text-[#172E64]/50 pb-4 border-b border-[#172E64]/10">
@@ -876,7 +741,6 @@ export function LandingTestPage() {
                   </div>
                 </div>
 
-                {/* Excel */}
                 <div className="rounded-md border border-[#172E64]/12 bg-[#F6F7FB] p-5 sm:p-6 flex flex-col justify-between">
                   <div>
                     <div className="flex items-center justify-between font-mono text-[11px] uppercase text-[#172E64]/50 pb-4 border-b border-[#172E64]/10">
@@ -903,7 +767,6 @@ export function LandingTestPage() {
                   </div>
                 </div>
 
-                {/* AutoNotes Winner */}
                 <div className="rounded-md bg-[#060A3D] text-white p-5 sm:p-6 flex flex-col justify-between shadow-[0_18px_40px_rgba(6,10,61,0.18)]">
                   <div>
                     <div className="flex items-center justify-between font-mono text-[11px] uppercase text-[#FF5A36] pb-4 border-b border-white/14">
@@ -939,8 +802,10 @@ export function LandingTestPage() {
             </div>
           </div>
 
-          {/* 5B / FAQ ACCORDION (CLEAN SWISS HAIRLINES) */}
-          <div id="faq" className="scroll-mt-24 mt-24 sm:mt-32 pt-16 border-t border-[#172E64]/12 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12">
+          <div
+            id="faq"
+            className="scroll-mt-24 mt-24 sm:mt-32 pt-16 border-t border-[#172E64]/12 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12"
+          >
             <div className="lg:col-span-4">
               <div className="font-mono text-xs uppercase tracking-[0.16em] text-[#FF5A36]">
                 Частые вопросы
@@ -1017,7 +882,6 @@ export function LandingTestPage() {
         </picture>
 
         <div className="relative z-10 mx-auto max-w-[1480px] px-4 py-12 sm:px-8 sm:py-16 lg:px-10 lg:py-20">
-          {/* Two giant Madar-style frosted portal cards */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
             <Link
               to={ctaTarget}
@@ -1066,10 +930,8 @@ export function LandingTestPage() {
             </Link>
           </div>
 
-          {/* Horizontal hairline */}
           <div className="my-10 sm:my-12 h-px w-full bg-white/18" />
 
-          {/* Bottom Navigation & CTA Bar (Madar footer bottom architecture) */}
           <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
             <div className="md:col-span-5 flex flex-wrap items-center gap-3">
               <Link
