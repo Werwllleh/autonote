@@ -50,8 +50,8 @@ export function MadarHeader({ isAuthed, isLightSurface }: MadarHeaderProps) {
   }, [])
 
   const dockSurface = isLightSurface
-    ? "bg-[#E6EAF2]/92 border-[#172E64]/15 text-[#060A3D] shadow-[0_8px_24px_rgba(6,10,61,0.10)]"
-    : "bg-[#172356]/88 border-white/14 text-white shadow-[0_8px_28px_rgba(2,5,24,0.45)]"
+    ? "bg-[#E2E6F0]/78 border-[#172E64]/12 text-[#060A3D] shadow-[0_8px_24px_rgba(6,10,61,0.08)]"
+    : "bg-[#172458]/62 border-white/10 text-white shadow-[0_8px_28px_rgba(2,5,24,0.35)]"
 
   const dividerColor = isLightSurface ? "border-[#172E64]/15" : "border-white/14"
 
@@ -60,7 +60,7 @@ export function MadarHeader({ isAuthed, isLightSurface }: MadarHeaderProps) {
       <div className="pointer-events-auto flex items-stretch gap-2 max-w-full">
         {/* Madar signature left modular dock: [ Logo + Brand | Menu ] with hairline scroll progress */}
         <div
-          className={`relative flex items-center overflow-hidden rounded-md border backdrop-blur-md transition-colors duration-300 ${dockSurface}`}
+          className={`relative flex items-center overflow-hidden rounded-[3px] border backdrop-blur-xl transition-colors duration-300 ${dockSurface}`}
         >
           <a
             href="#top"
@@ -96,7 +96,7 @@ export function MadarHeader({ isAuthed, isLightSurface }: MadarHeaderProps) {
         {/* Madar signature coral-orange primary CTA block */}
         <Link
           to={isAuthed ? "/dashboard" : "/register"}
-          className="group relative flex h-11 sm:h-12 min-w-[126px] sm:min-w-[186px] flex-1 sm:flex-none items-center justify-between gap-2 rounded-md bg-[#FF5A36] px-3.5 sm:px-4 text-xs sm:text-[13px] font-medium text-white shadow-[0_8px_24px_rgba(255,90,54,0.32)] transition-colors hover:bg-[#FB441A] active:scale-[0.98]"
+          className="group relative flex h-11 sm:h-12 min-w-[126px] sm:min-w-[196px] flex-1 sm:flex-none items-center justify-between gap-2 rounded-[3px] bg-[#FF5A36] px-3.5 sm:px-4 text-xs sm:text-[13px] font-medium text-white shadow-[0_8px_24px_rgba(255,90,54,0.28)] transition-colors hover:bg-[#FB441A] active:scale-[0.98]"
         >
           <span className="whitespace-nowrap">
             {isAuthed ? "В гараж" : "Открыть гараж"}
@@ -109,7 +109,7 @@ export function MadarHeader({ isAuthed, isLightSurface }: MadarHeaderProps) {
       {menuOpen && (
         <nav
           aria-label="Навигация по разделам"
-          className="pointer-events-auto mt-2.5 w-full sm:w-[348px] rounded-xl border border-white/15 bg-[#0A1342]/96 p-4 text-white shadow-[0_24px_60px_rgba(2,5,24,0.65)] backdrop-blur-xl"
+          className="pointer-events-auto mt-2.5 w-full sm:w-[360px] rounded-[3px] border border-white/12 bg-[#0A1444]/92 p-5 text-white shadow-[0_24px_60px_rgba(2,5,24,0.65)] backdrop-blur-2xl"
         >
           <div className="mb-3 flex items-center justify-between border-b border-white/10 pb-2.5 font-mono text-[10px] uppercase tracking-widest text-white/50">
             <span>Навигация AutoNotes</span>

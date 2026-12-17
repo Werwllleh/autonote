@@ -83,7 +83,7 @@ export function IvanychTerminal() {
   }
 
   return (
-    <div className="rounded-xl border border-white/12 bg-[#070D38]/90 p-4 sm:p-5">
+    <div className="border border-white/12 bg-[#070E3B]/75 backdrop-blur-xl p-4 sm:p-5 shadow-[0_20px_50px_rgba(2,5,24,0.45)]">
       {/* Terminal header */}
       <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-white/10">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -109,7 +109,7 @@ export function IvanychTerminal() {
       {/* Fixed-height scroll feed (zero layout shift) */}
       <div
         ref={scrollRef}
-        className="h-[220px] sm:h-[240px] overflow-y-auto [scrollbar-gutter:stable] pr-1.5 space-y-2.5"
+        className="h-[210px] sm:h-[245px] overflow-y-auto [scrollbar-gutter:stable] pr-1.5 space-y-2.5"
       >
         {messages.map((msg, idx) => (
           <div
@@ -117,10 +117,10 @@ export function IvanychTerminal() {
             className={`flex ${msg.sender === "user" ? "justify-end" : "justify-start"}`}
           >
             <div
-              className={`max-w-[88%] rounded-xl px-3.5 py-2.5 text-xs sm:text-[13px] leading-relaxed ${
+              className={`max-w-[88%] rounded-[3px] px-3.5 py-2.5 text-xs sm:text-[13px] leading-relaxed ${
                 msg.sender === "user"
-                  ? "bg-[#FF5A36] text-white font-medium rounded-tr-xs"
-                  : "bg-[#122059] text-white/90 border border-white/10 rounded-tl-xs space-y-1.5"
+                  ? "bg-[#FF5A36] text-white font-medium"
+                  : "bg-[#12225D]/90 text-white/90 border border-white/10 space-y-1.5"
               }`}
             >
               <p>{msg.text}</p>
