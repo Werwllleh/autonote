@@ -20,7 +20,6 @@ const AdminPage = lazy(() => import("@/pages/admin").then((m) => ({ default: m.A
 const AdminVehiclePage = lazy(() => import("@/pages/admin-vehicle").then((m) => ({ default: m.AdminVehiclePage })))
 const VerifyPage = lazy(() => import("@/pages/verify").then((m) => ({ default: m.VerifyPage })))
 const PublicReportPage = lazy(() => import("@/pages/public-report").then((m) => ({ default: m.PublicReportPage })))
-const LandingTestPage = lazy(() => import("@/pages/landing-test").then((m) => ({ default: m.LandingTestPage })))
 
 function PageFallback() {
   return (
@@ -48,7 +47,6 @@ function App() {
         <Suspense fallback={<PageFallback />}>
           <Routes>
             <Route path="/" element={<LandingPage />} />
-            <Route path="/landing-test" element={<LandingTestPage />} />
             <Route
               path="/login"
               element={
