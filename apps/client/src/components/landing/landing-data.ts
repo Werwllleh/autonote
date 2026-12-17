@@ -18,7 +18,7 @@ export interface BrandCardItem {
   brand: string
   segment: string
   spec: string
-  monogram: string
+  logo: string
 }
 
 export interface BattleRow {
@@ -158,16 +158,21 @@ export const CASE_PROJECTS: CaseProject[] = [
 ]
 
 export const BRAND_CARDS: BrandCardItem[] = [
-  { brand: "BMW", segment: "Баварский концерн", spec: "Допуски LL-01 / LL-04 · VIN-подбор", monogram: "BMW" },
-  { brand: "Mercedes-Benz", segment: "Премиум сегмент", spec: "MB 229.5 / 229.52 · Регламент ASSYST", monogram: "MB" },
-  { brand: "Audi / VW", segment: "Концерн VAG", spec: "VW 504/507 · DSG и Халдекс", monogram: "VAG" },
-  { brand: "Porsche", segment: "Спорт и гран-туризмо", spec: "Допуски A40 / C30 · Заводские ТО", monogram: "POR" },
-  { brand: "Toyota / Lexus", segment: "Японская классика", spec: "Гибриды и ДВС · Точный регламент", monogram: "TYT" },
-  { brand: "KIA / Hyundai", segment: "Корейские бестселлеры", spec: "Gamma / Nu · Склад и OEM-аналоги", monogram: "K/H" },
-  { brand: "Geely / Haval", segment: "Современные кроссоверы", spec: "Дилерское ТО · Хранение чеков WebP", monogram: "G/H" },
-  { brand: "Volvo", segment: "Скандинавская школа", spec: "VCC RBS0-2AE · Контроль ремней", monogram: "VLV" },
-  { brand: "Mazda", segment: "SkyActiv технология", spec: "Интервалы 7 500 / 15 000 км", monogram: "MZD" },
-  { brand: "Subaru", segment: "Полный привод", spec: "Boxer · Масла и дифференциалы", monogram: "SBR" },
+  { brand: "BMW", segment: "Баварский концерн", spec: "Допуски LL-01 / LL-04 · VIN-подбор", logo: "/brands/bmw.svg" },
+  { brand: "Mercedes-Benz", segment: "Премиум сегмент", spec: "MB 229.5 / 229.52 · Регламент ASSYST", logo: "/brands/mercedes.svg" },
+  { brand: "Audi", segment: "Премиум VAG", spec: "VW 504 / 507 · S-Tronic и Quattro", logo: "/brands/audi.svg" },
+  { brand: "Volkswagen", segment: "Немецкий стандарт", spec: "TSI / TDI · Регламент DSG и ТО", logo: "/brands/volkswagen.svg" },
+  { brand: "Porsche", segment: "Спорт и гран-туризмо", spec: "Допуски A40 / C30 · Заводские ТО", logo: "/brands/porsche.svg" },
+  { brand: "Toyota", segment: "Японская надёжность", spec: "Гибриды и ДВС · Точные интервалы", logo: "/brands/toyota.svg" },
+  { brand: "KIA", segment: "Корейский бестселлер", spec: "Gamma / Smartstream · OEM-аналоги", logo: "/brands/kia.svg" },
+  { brand: "Hyundai", segment: "Корейский концерн", spec: "Регламент 15 000 км · Подбор Autodoc", logo: "/brands/hyundai.svg" },
+  { brand: "Volvo", segment: "Скандинавская школа", spec: "VCC RBS0-2AE · Контроль ГРМ", logo: "/brands/volvo.svg" },
+  { brand: "Mazda", segment: "SkyActiv технология", spec: "Интервалы 7 500 / 15 000 км", logo: "/brands/mazda.svg" },
+  { brand: "Subaru", segment: "Симметричный привод", spec: "Boxer · Масла и дифференциалы", logo: "/brands/subaru.svg" },
+  { brand: "Škoda", segment: "Практичный VAG", spec: "VW 502 / 504 · Карты ТО по пробегу", logo: "/brands/skoda.svg" },
+  { brand: "Nissan", segment: "Кроссоверы и седаны", spec: "Контроль CVT · OEM-расходники", logo: "/brands/nissan.svg" },
+  { brand: "Honda", segment: "Инженерная классика", spec: "i-VTEC · Точные жидкости и фильтры", logo: "/brands/honda.svg" },
+  { brand: "Ford", segment: "Европейская линейка", spec: "WSS-M2C913-D · Регламент и склад", logo: "/brands/ford.svg" },
 ]
 
 export const KEY_FIGURES = [
@@ -181,13 +186,13 @@ export const KEY_FIGURES = [
     value: "99.8%",
     label: "Точность подбора OEM-артикулов и регламентов 100+ марок",
     variant: "glass" as const,
-    spanClass: "md:col-span-3",
+    spanClass: "md:col-span-4",
   },
   {
     value: "24/7",
     label: "Иваныч на связи без выходных · 0 ₽ переплат за навязанные работы в сервисах",
     variant: "deep" as const,
-    spanClass: "md:col-span-6",
+    spanClass: "md:col-span-5",
   },
 ]
 

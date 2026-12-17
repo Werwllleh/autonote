@@ -19,7 +19,29 @@ const NAV_LINKS = [
 
 export function MadarHeader({ isAuthed, isLightSurface }: MadarHeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false)
+  const headerRef = useRef<HTMLElement>(null)
   const progressBarRef = useRef<HTMLDivElement>(null)
+
+  // Close menu smoothly on click outside or Escape key
+  useEffect(() => {
+    if (!menuOpen) return
+
+    const onPointerDown = (e: PointerEvent) => {
+      if (headerRef.current && !headerRef.current.contains(e.target as Node)) {
+        setMenuOpen(false)
+      }
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuOpen(false)
+    }
+
+    document.addEventListener("pointerdown", onPointerDown)
+    document.addEventListener("keydown", onKeyDown)
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown)
+      document.removeEventListener("keydown", onKeyDown)
+    }
+  }, [menuOpen])
 
   // Ultra-lightweight scroll progress hairline (DOM ref transform only — zero React re-renders)
   useEffect(() => {
@@ -56,9 +78,12 @@ export function MadarHeader({ isAuthed, isLightSurface }: MadarHeaderProps) {
   const dividerColor = isLightSurface ? "border-[#172E64]/15" : "border-white/14"
 
   return (
-    <header className="fixed top-4 left-4 right-4 sm:top-5 sm:left-6 sm:right-auto z-50 pointer-events-none">
+    <header
+      ref={headerRef}
+      className="fixed top-4 left-4 right-4 sm:top-5 sm:left-6 sm:right-auto z-50 pointer-events-none"
+    >
       <div className="pointer-events-auto flex items-stretch gap-2 max-w-full">
-        {/* Madar signature left modular dock: [ Logo + Brand | Menu ] with hairline scroll progress */}
+        {/* Madar signature left modular dock: [ Logo + Brand | Menu ] */}
         <div
           className={`relative flex items-center overflow-hidden rounded-[3px] border backdrop-blur-xl transition-colors duration-300 ${dockSurface}`}
         >
@@ -81,7 +106,18 @@ export function MadarHeader({ isAuthed, isLightSurface }: MadarHeaderProps) {
               isLightSurface ? "hover:bg-[#172E64]/8" : "hover:bg-white/10"
             }`}
           >
-            {menuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+            <span className="relative h-4 w-4">
+              <Menu
+                className={`absolute inset-0 h-4 w-4 transition-all duration-200 ${
+                  menuOpen ? "opacity-0 rotate-90 scale-75" : "opacity-100 rotate-0 scale-100"
+                }`}
+              />
+              <X
+                className={`absolute inset-0 h-4 w-4 transition-all duration-200 ${
+                  menuOpen ? "opacity-100 rotate-0 scale-100" : "opacity-0 -rotate-90 scale-75"
+                }`}
+              />
+            </span>
           </button>
 
           {/* GPU-composited scroll progress hairline */}
@@ -105,51 +141,57 @@ export function MadarHeader({ isAuthed, isLightSurface }: MadarHeaderProps) {
         </Link>
       </div>
 
-      {/* Dropdown Navigation Panel */}
-      {menuOpen && (
-        <nav
-          aria-label="Навигация по разделам"
-          className="pointer-events-auto mt-2.5 w-full sm:w-[360px] rounded-[3px] border border-white/12 bg-[#0A1444]/92 p-5 text-white shadow-[0_24px_60px_rgba(2,5,24,0.65)] backdrop-blur-2xl"
-        >
-          <div className="mb-3 flex items-center justify-between border-b border-white/10 pb-2.5 font-mono text-[10px] uppercase tracking-widest text-white/50">
-            <span>Навигация AutoNotes</span>
-            <span className="text-emerald-400">AI LIVE</span>
-          </div>
-          <ul className="space-y-1">
-            {NAV_LINKS.map((item) => (
-              <li key={item.href}>
-                <a
-                  href={item.href}
-                  onClick={() => setMenuOpen(false)}
-                  className="flex items-center justify-between rounded-lg px-2.5 py-2 text-sm text-white/85 hover:bg-white/10 hover:text-white transition-colors"
-                >
-                  <span className="flex items-center gap-3">
-                    <span className="font-mono text-[11px] text-[#FF5A36]">{item.num}</span>
-                    <span>{item.label}</span>
-                  </span>
-                  <ArrowUpRight className="h-3.5 w-3.5 text-white/40" />
-                </a>
-              </li>
-            ))}
-          </ul>
-          <div className="mt-3 pt-3 border-t border-white/10 grid grid-cols-2 gap-2">
-            <Link
-              to={isAuthed ? "/dashboard" : "/login"}
-              onClick={() => setMenuOpen(false)}
-              className="flex h-10 items-center justify-center rounded-md border border-white/20 bg-white/5 text-xs font-medium text-white hover:bg-white/12 transition-colors"
-            >
-              {isAuthed ? "Кабинет" : "Войти"}
-            </Link>
-            <Link
-              to={isAuthed ? "/dashboard" : "/register"}
-              onClick={() => setMenuOpen(false)}
-              className="flex h-10 items-center justify-center rounded-md bg-[#FF5A36] text-xs font-medium text-white hover:bg-[#FB441A] transition-colors"
-            >
-              {isAuthed ? "Мой гараж" : "Регистрация"}
-            </Link>
-          </div>
-        </nav>
-      )}
+      {/* Smoothly animated Dropdown Navigation Panel (closes on click outside & Escape) */}
+      <nav
+        aria-label="Навигация по разделам"
+        aria-hidden={!menuOpen}
+        className={`mt-2.5 w-full sm:w-[368px] origin-top-left rounded-[3px] border border-white/12 bg-[#0A1444]/90 p-5 text-white shadow-[0_24px_60px_rgba(2,5,24,0.65)] backdrop-blur-2xl transition-all duration-300 ease-out motion-reduce:transition-none ${
+          menuOpen
+            ? "pointer-events-auto opacity-100 translate-y-0 scale-100"
+            : "pointer-events-none opacity-0 -translate-y-2.5 scale-[0.98]"
+        }`}
+      >
+        <div className="mb-3 flex items-center justify-between border-b border-white/10 pb-2.5 font-mono text-[10px] uppercase tracking-widest text-white/50">
+          <span>Навигация AutoNotes</span>
+          <span className="text-emerald-400">AI LIVE</span>
+        </div>
+        <ul className="space-y-1">
+          {NAV_LINKS.map((item) => (
+            <li key={item.href}>
+              <a
+                href={item.href}
+                tabIndex={menuOpen ? 0 : -1}
+                onClick={() => setMenuOpen(false)}
+                className="flex items-center justify-between rounded-[2px] px-2.5 py-2 text-sm text-white/85 hover:bg-white/10 hover:text-white transition-colors"
+              >
+                <span className="flex items-center gap-3">
+                  <span className="font-mono text-[11px] text-[#FF5A36]">{item.num}</span>
+                  <span>{item.label}</span>
+                </span>
+                <ArrowUpRight className="h-3.5 w-3.5 text-white/40" />
+              </a>
+            </li>
+          ))}
+        </ul>
+        <div className="mt-4 pt-3.5 border-t border-white/10 grid grid-cols-2 gap-2.5">
+          <Link
+            to={isAuthed ? "/dashboard" : "/login"}
+            tabIndex={menuOpen ? 0 : -1}
+            onClick={() => setMenuOpen(false)}
+            className="flex h-10 items-center justify-center rounded-[3px] border border-white/20 bg-white/5 text-xs font-medium text-white hover:bg-white/12 transition-colors"
+          >
+            {isAuthed ? "Кабинет" : "Войти"}
+          </Link>
+          <Link
+            to={isAuthed ? "/dashboard" : "/register"}
+            tabIndex={menuOpen ? 0 : -1}
+            onClick={() => setMenuOpen(false)}
+            className="flex h-10 items-center justify-center rounded-[3px] bg-[#FF5A36] text-xs font-medium text-white hover:bg-[#FB441A] transition-colors"
+          >
+            {isAuthed ? "Мой гараж" : "Регистрация"}
+          </Link>
+        </div>
+      </nav>
     </header>
   )
 }

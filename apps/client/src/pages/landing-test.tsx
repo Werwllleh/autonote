@@ -7,7 +7,6 @@ import {
   Boxes,
   Camera,
   Check,
-  ChevronLeft,
   ChevronRight,
   Disc,
   ExternalLink,
@@ -41,31 +40,115 @@ export function LandingTestPage() {
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0)
 
   const heroScrollRef = useRef<HTMLElement>(null)
-  const brandsStripRef = useRef<HTMLDivElement>(null)
   const stageRefs = useRef<Array<HTMLElement | null>>([])
+  const slideContentRefs = useRef<Array<HTMLDivElement | null>>([])
+  const slideCrestRefs = useRef<Array<SVGSVGElement | null>>([])
+  const parallaxSectionRefs = useRef<Array<HTMLElement | null>>([])
+  const parallaxImgRefs = useRef<Array<HTMLImageElement | null>>([])
   const lightSectionRefs = useRef<Array<HTMLElement | null>>([])
+  const lastStageRef = useRef<number>(0)
   const lenisRef = useRef<Lenis | null>(null)
 
   useEffect(() => {
     document.documentElement.classList.remove("dark")
   }, [])
 
-  // Lenis smooth scrolling (matching madarplatform.com/en) with prefers-reduced-motion respect
+  // Single unified rAF loop: Lenis smooth scroll + rolling-wave slide takeover + HD background parallax
+  // Zero React re-renders during scroll = locked 60fps on integrated GPU & mobile!
   useEffect(() => {
     const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    if (prefersReduced) return
 
-    const lenis = new Lenis({
-      duration: 1.2,
-      easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
-      smoothWheel: true,
-      touchMultiplier: 1.35,
-    })
-    lenisRef.current = lenis
+    let lenis: Lenis | null = null
+    if (!prefersReduced) {
+      lenis = new Lenis({
+        duration: 1.2,
+        easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+        smoothWheel: true,
+        touchMultiplier: 1.35,
+      })
+      lenisRef.current = lenis
+    }
 
     let rafId = 0
+    const updateScrollEffects = () => {
+      const vh = Math.max(1, window.innerHeight)
+      const isDesktop = window.innerWidth >= 1024
+
+      // 0. Deterministic active stage (works smoothly scrolling down AND up over stacked slides)
+      let nextStage = 0
+      for (let s = 5; s >= 0; s--) {
+        const slot = stageRefs.current[s]
+        if (slot && slot.getBoundingClientRect().top <= vh * 0.55) {
+          nextStage = s
+          break
+        }
+      }
+      if (nextStage !== lastStageRef.current) {
+        lastStageRef.current = nextStage
+        setActiveStage(nextStage)
+        if (nextStage >= 1) setStatementVisible(true)
+      }
+
+      // 1. True "Wave rolling over previous card" effect on desktop 4-slide sticky stack (stages 2..5)
+      if (isDesktop && !prefersReduced) {
+        for (let idx = 0; idx < 3; idx++) {
+          const nextSlot = stageRefs.current[idx + 3] // slot of Slide idx+2
+          const curInner = slideContentRefs.current[idx]
+          const crestSvg = slideCrestRefs.current[idx]
+          if (!nextSlot || !curInner) continue
+
+          const nextTop = nextSlot.getBoundingClientRect().top
+          // Overlap goes 0 -> 1 as incoming slide rolls from bottom of viewport up over pinned previous card
+          const raw = Math.max(0, Math.min(1, 1 - nextTop / vh))
+          const wave = raw * raw * (3 - 2 * raw)
+          curInner.style.opacity = String((1 - wave * 0.86).toFixed(3))
+          curInner.style.transform = `translate3d(0, ${(-wave * 42).toFixed(1)}px, 0) scale(${(
+            1 -
+            wave * 0.05
+          ).toFixed(4)})`
+
+          // Sweeping wave crest arcs gracefully along the top edge mid-roll and flattens cleanly to 0px at top
+          if (crestSvg) {
+            const crest = Math.sin(raw * Math.PI)
+            crestSvg.style.transform = `scaleY(${crest.toFixed(4)})`
+            crestSvg.style.opacity = crest > 0.01 ? "1" : "0"
+          }
+        }
+      } else {
+        for (let idx = 0; idx < 3; idx++) {
+          const curInner = slideContentRefs.current[idx]
+          const crestSvg = slideCrestRefs.current[idx]
+          if (curInner) {
+            curInner.style.opacity = "1"
+            curInner.style.transform = "none"
+          }
+          if (crestSvg) {
+            crestSvg.style.transform = "scaleY(0)"
+            crestSvg.style.opacity = "0"
+          }
+        }
+      }
+
+      // 2. Smooth scroll parallax motion on full-bleed HD section backgrounds (Key Figures, Cases, Footer)
+      if (!prefersReduced) {
+        const range = isDesktop ? 96 : 42
+        for (let i = 0; i < 3; i++) {
+          const sec = parallaxSectionRefs.current[i]
+          const img = parallaxImgRefs.current[i]
+          if (!sec || !img) continue
+          const rect = sec.getBoundingClientRect()
+          if (rect.bottom < -120 || rect.top > vh + 120) continue
+          // Progress -1 (entering bottom) -> +1 (leaving top)
+          const centerDelta = (rect.top + rect.height * 0.5 - vh * 0.5) / (vh + rect.height)
+          const shiftY = -centerDelta * range * 2
+          img.style.transform = `translate3d(0, ${shiftY.toFixed(1)}px, 0) scale(1.16)`
+        }
+      }
+    }
+
     const raf = (time: number) => {
-      lenis.raf(time)
+      lenis?.raf(time)
+      updateScrollEffects()
       rafId = window.requestAnimationFrame(raf)
     }
     rafId = window.requestAnimationFrame(raf)
@@ -79,40 +162,20 @@ export function LandingTestPage() {
       const dest = document.querySelector(hash)
       if (!dest) return
       e.preventDefault()
-      lenis.scrollTo(dest as HTMLElement, { offset: 0 })
+      if (lenis) {
+        lenis.scrollTo(dest as HTMLElement, { offset: -16 })
+      } else {
+        dest.scrollIntoView({ behavior: "auto" })
+      }
     }
     document.addEventListener("click", onAnchorClick)
 
     return () => {
       document.removeEventListener("click", onAnchorClick)
       window.cancelAnimationFrame(rafId)
-      lenis.destroy()
+      lenis?.destroy()
       lenisRef.current = null
     }
-  }, [])
-
-  // Observe stages (Hero -> Statement -> 4 Chapters) without scroll-event React churn
-  useEffect(() => {
-    const els = stageRefs.current.filter((el): el is HTMLElement => el !== null)
-    if (els.length === 0) return
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (!entry.isIntersecting) continue
-          const attr = entry.target.getAttribute("data-stage")
-          if (attr !== null) {
-            const stage = Number(attr)
-            setActiveStage(stage)
-            if (stage === 1) setStatementVisible(true)
-          }
-        }
-      },
-      { rootMargin: "-30% 0px -45% 0px", threshold: 0.05 }
-    )
-
-    els.forEach((el) => observer.observe(el))
-    return () => observer.disconnect()
   }, [])
 
   // Header light/dark theme switching over pure white sections
@@ -136,10 +199,6 @@ export function LandingTestPage() {
     return () => observer.disconnect()
   }, [])
 
-  const scrollBrands = (direction: -1 | 1) => {
-    brandsStripRef.current?.scrollBy({ left: direction * 460, behavior: "smooth" })
-  }
-
   const activeCase = CASE_PROJECTS[activeCaseIdx] || CASE_PROJECTS[0]
   const ctaTarget = isAuthed ? "/dashboard" : "/register"
   const activeChapterNum = activeStage >= 2 ? Math.min(4, activeStage - 1) : 1
@@ -150,7 +209,7 @@ export function LandingTestPage() {
       className="font-landing min-h-screen bg-[#060A3D] text-white antialiased selection:bg-[#FF5A36] selection:text-white overflow-x-clip"
     >
       {/* ================================================================= */}
-      {/* 00 / MODULAR TOP-LEFT HEADER (MADAR SIGNATURE DOCK)               */}
+      {/* 00 / MODULAR TOP-LEFT HEADER (SMOOTH OPEN + CLICK-OUTSIDE CLOSE)  */}
       {/* ================================================================= */}
       <MadarHeader isAuthed={isAuthed} isLightSurface={isLightHeader} />
 
@@ -165,7 +224,7 @@ export function LandingTestPage() {
 
         {/* Scrollable Content Layer floating cleanly over 100vh sticky WebGL */}
         <div className="relative z-10 -mt-[100svh] pointer-events-none">
-          {/* 1A / HERO OPENING (100svh) + LONG BMW 3D ORBIT RUNWAY (extra 75svh on desktop) */}
+          {/* 1A / HERO OPENING (100svh) + LONG BMW 3D ORBIT RUNWAY */}
           <div
             ref={(el) => {
               stageRefs.current[0] = el
@@ -183,7 +242,7 @@ export function LandingTestPage() {
                 </h1>
               </div>
 
-              {/* Bottom-Left Sharp Frosted Glass Intro Card (Exact Ref #2: zero radius, true blur!) */}
+              {/* Bottom-Left Sharp Frosted Glass Intro Card (zero radius, true blur) */}
               <div className="pointer-events-auto w-full max-w-[460px] xl:max-w-[520px] rounded-none border border-white/10 bg-[#10205A]/28 p-6 sm:p-8 backdrop-blur-2xl flex flex-col justify-between min-h-[210px] sm:min-h-[270px]">
                 <p className="text-[16px] sm:text-[20px] xl:text-[22px] font-light leading-[1.38] tracking-[-0.01em] text-white/95">
                   Умный онлайн-учёт расходов, электронная сервисная книжка и контроль ТО с личным
@@ -207,7 +266,7 @@ export function LandingTestPage() {
             </div>
           </div>
 
-          {/* 1B / FLOATING EDITORIAL STATEMENT OVER 3D CURVES (EXACT REF #3!) */}
+          {/* 1B / FLOATING EDITORIAL STATEMENT OVER 3D CURVES */}
           <div
             id="statement"
             ref={(el) => {
@@ -233,9 +292,9 @@ export function LandingTestPage() {
             </div>
           </div>
 
-          {/* 1C / FULL-HEIGHT RIGHT-HALF GLASS WIPE-OVER CHAPTER STACK (EXACT REF #4 & #5!) */}
+          {/* 1C / FULL-HEIGHT RIGHT-HALF WAVE ROLL-OVER CHAPTER STACK */}
           <div id="capabilities" className="relative w-full">
-            {/* Desktop vertical 4-segment progress rail anchored right beside the 50vw glass column */}
+            {/* Desktop vertical 4-segment progress rail anchored beside the 50vw glass column */}
             <div
               aria-hidden="true"
               className="hidden lg:block pointer-events-none absolute top-0 bottom-0 left-[calc(50vw-24px)] z-50"
@@ -252,287 +311,385 @@ export function LandingTestPage() {
               </div>
             </div>
 
-            {/* SLIDE 01: AI-МЕХАНИК ИВАНЫЧ (z-10, sticky full-height on lg) */}
+            {/* SLIDE 01: AI-МЕХАНИК ИВАНЫЧ (stays pinned while Slide 02 rolls over it) */}
             <div
               id="chapter-ivanych"
               ref={(el) => {
                 stageRefs.current[2] = el
               }}
               data-stage="2"
-              className="relative z-10 lg:h-[135svh] w-full"
+              className="relative z-10 lg:h-[225svh] w-full"
             >
-              <article className="pointer-events-auto lg:sticky lg:top-0 lg:ml-auto lg:w-[50vw] lg:h-[100svh] rounded-none border-t lg:border-t-0 lg:border-l border-white/10 bg-[#0E1E59]/44 backdrop-blur-2xl px-5 py-10 sm:px-8 sm:py-12 lg:px-10 xl:px-14 lg:py-10 flex flex-col justify-between">
-                <div className="pt-2">
-                  <div className="font-mono text-[11px] uppercase tracking-widest text-[#FF5A36] mb-2 lg:hidden">
-                    01 / 04 · AI-МЕХАНИК
+              <article className="pointer-events-auto lg:sticky lg:top-0 lg:ml-auto lg:w-[50vw] lg:h-[100svh] overflow-hidden rounded-none border-t lg:border-t-0 lg:border-l border-white/10 bg-[#0E1E59]/50 backdrop-blur-2xl">
+                <div
+                  ref={(el) => {
+                    slideContentRefs.current[0] = el
+                  }}
+                  className="h-full w-full px-5 py-10 sm:px-8 sm:py-12 lg:px-10 xl:px-14 lg:py-10 flex flex-col justify-between will-change-transform"
+                >
+                  <div className="pt-2">
+                    <div className="font-mono text-[11px] uppercase tracking-widest text-[#FF5A36] mb-2 lg:hidden">
+                      01 / 04 · AI-МЕХАНИК
+                    </div>
+                    <h2 className="text-3xl sm:text-4xl xl:text-[52px] font-light tracking-[-0.03em] leading-[1.06] text-white">
+                      AI-механик Иваныч в реальном времени
+                    </h2>
                   </div>
-                  <h2 className="text-3xl sm:text-4xl xl:text-[52px] font-light tracking-[-0.03em] leading-[1.06] text-white">
-                    AI-механик Иваныч в реальном времени
-                  </h2>
-                </div>
 
-                {/* Center Showcase: Interactive Ivanych Terminal */}
-                <div className="my-6 lg:my-auto w-full max-w-[660px] mx-auto">
-                  <IvanychTerminal />
-                </div>
+                  <div className="my-6 lg:my-auto w-full max-w-[660px] mx-auto">
+                    <IvanychTerminal />
+                  </div>
 
-                {/* Bottom Madar Hairline + Copy + Crisp White CTA Button */}
-                <div className="pt-4">
-                  <div className="h-px w-full bg-white/18 mb-5" />
-                  <p className="text-sm sm:text-base xl:text-[18px] font-light leading-[1.48] text-white/85 max-w-2xl">
-                    Иваныч помнит одометр вашего автомобиля, следит за межсервисными интервалами и
-                    подбирает точные OEM-артикулы со ссылками на Autodoc.ru. Запись расхода занимает
-                    2 секунды — достаточно написать одну фразу в чате.
-                  </p>
-                  <div className="mt-6 flex justify-end">
-                    <Link
-                      to={ctaTarget}
-                      className="inline-flex h-12 min-w-[200px] items-center justify-between gap-4 rounded-[3px] bg-white px-5 text-xs sm:text-sm font-medium text-[#060A3D] hover:bg-[#E1E1ED] transition-colors"
-                    >
-                      <span>Попробовать</span>
-                      <ChevronRight className="h-4 w-4" />
-                    </Link>
+                  <div className="pt-4">
+                    <div className="h-px w-full bg-white/18 mb-5" />
+                    <p className="text-sm sm:text-base xl:text-[18px] font-light leading-[1.48] text-white/85 max-w-2xl">
+                      Иваныч помнит одометр вашего автомобиля, следит за межсервисными интервалами и
+                      подбирает точные OEM-артикулы со ссылками на Autodoc.ru. Запись расхода
+                      занимает 2 секунды — достаточно написать одну фразу в чате.
+                    </p>
+                    <div className="mt-6 flex justify-end">
+                      <Link
+                        to={ctaTarget}
+                        className="inline-flex h-12 min-w-[200px] items-center justify-between gap-4 rounded-[3px] bg-white px-5 text-xs sm:text-sm font-medium text-[#060A3D] hover:bg-[#E1E1ED] transition-colors"
+                      >
+                        <span>Попробовать</span>
+                        <ChevronRight className="h-4 w-4" />
+                      </Link>
+                    </div>
                   </div>
                 </div>
               </article>
             </div>
 
-            {/* SLIDE 02: ЧЕКИ WEBP, СКЛАД И ШИНЫ (z-20 — wipes UP cleanly over Slide 01!) */}
+            {/* SLIDE 02: ЧЕКИ WEBP, СКЛАД И ШИНЫ (rolls like a wave right over pinned Slide 01) */}
             <div
               id="chapter-garage"
               ref={(el) => {
                 stageRefs.current[3] = el
               }}
               data-stage="3"
-              className="relative z-20 lg:h-[135svh] w-full"
+              className="relative z-20 lg:-mt-[100svh] lg:h-[225svh] w-full"
             >
-              <article className="pointer-events-auto lg:sticky lg:top-0 lg:ml-auto lg:w-[50vw] lg:h-[100svh] rounded-none border-t border-white/12 lg:border-l bg-[#0D1B54]/52 backdrop-blur-2xl px-5 py-10 sm:px-8 sm:py-12 lg:px-10 xl:px-14 lg:py-10 flex flex-col justify-between shadow-[0_-24px_60px_rgba(3,6,34,0.45)]">
-                <div className="pt-2">
-                  <div className="font-mono text-[11px] uppercase tracking-widest text-sky-300 mb-2 lg:hidden">
-                    02 / 04 · СКЛАД И ЧЕКИ
-                  </div>
-                  <h2 className="text-3xl sm:text-4xl xl:text-[52px] font-light tracking-[-0.03em] leading-[1.06] text-white">
-                    Чеки с камеры, склад запчастей и шины
-                  </h2>
-                </div>
-
-                {/* Center Showcase: 3 Crisp Elevated Module Cards */}
-                <div className="my-6 lg:my-auto w-full max-w-[660px] mx-auto space-y-3.5">
-                  <div className="border border-white/12 bg-[#070E3B]/72 backdrop-blur-md p-5 flex items-start gap-4">
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center bg-[#FF5A36]/15 text-[#FF5A36]">
-                      <Camera className="h-5 w-5" />
+              <article className="pointer-events-auto relative lg:sticky lg:top-0 lg:ml-auto lg:w-[50vw] lg:h-[100svh] overflow-visible rounded-none border-t border-sky-300/35 lg:border-t-0 lg:border-l lg:border-l-white/14 bg-[#0B174D]/88 backdrop-blur-2xl shadow-[0_-36px_100px_rgba(3,6,34,0.82)]">
+                {/* Scroll-driven curved rolling wave crest above top border (arcs mid-roll, flattens at top) */}
+                <svg
+                  ref={(el) => {
+                    slideCrestRefs.current[0] = el
+                  }}
+                  aria-hidden="true"
+                  viewBox="0 0 1000 72"
+                  preserveAspectRatio="none"
+                  className="hidden lg:block pointer-events-none absolute -top-[70px] inset-x-0 h-[72px] w-full origin-bottom will-change-transform"
+                  style={{ transform: "scaleY(0)", opacity: 0 }}
+                >
+                  <path
+                    d="M0,72 C190,6 420,62 660,18 C820,-6 930,26 1000,72 L1000,72 L0,72 Z"
+                    fill="#0B174D"
+                    fillOpacity="0.88"
+                  />
+                  <path
+                    d="M0,72 C190,6 420,62 660,18 C820,-6 930,26 1000,72"
+                    fill="none"
+                    stroke="rgba(125,211,252,0.55)"
+                    strokeWidth="2"
+                  />
+                </svg>
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-sky-400/14 via-white/[0.03] to-transparent"
+                />
+                <div
+                  ref={(el) => {
+                    slideContentRefs.current[1] = el
+                  }}
+                  className="relative h-full w-full overflow-hidden px-5 py-10 sm:px-8 sm:py-12 lg:px-10 xl:px-14 lg:py-10 flex flex-col justify-between will-change-transform"
+                >
+                  <div className="pt-2">
+                    <div className="font-mono text-[11px] uppercase tracking-widest text-sky-300 mb-2 lg:hidden">
+                      02 / 04 · СКЛАД И ЧЕКИ
                     </div>
-                    <div className="min-w-0">
-                      <div className="text-base font-medium text-white">
-                        Оцифровка чеков в WebP 1600px
+                    <h2 className="text-3xl sm:text-4xl xl:text-[52px] font-light tracking-[-0.03em] leading-[1.06] text-white">
+                      Чеки с камеры, склад запчастей и шины
+                    </h2>
+                  </div>
+
+                  <div className="my-6 lg:my-auto w-full max-w-[660px] mx-auto space-y-3.5">
+                    <div className="border border-white/12 bg-[#070E3B]/72 backdrop-blur-md p-5 flex items-start gap-4">
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center bg-[#FF5A36]/15 text-[#FF5A36]">
+                        <Camera className="h-5 w-5" />
                       </div>
-                      <p className="mt-1 text-xs sm:text-sm font-light leading-relaxed text-white/75">
-                        Снимите чек на АЗС или заказ-наряд в автосервисе — алгоритм сжимает снимок
-                        без потери чёткости печатей и привязывает к расходу навсегда.
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="border border-white/12 bg-[#070E3B]/72 backdrop-blur-md p-5 flex items-start gap-4">
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center bg-sky-400/15 text-sky-300">
-                      <Boxes className="h-5 w-5" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-base font-medium text-white">
-                        Гаражный склад без повторных покупок
+                      <div className="min-w-0">
+                        <div className="text-base font-medium text-white">
+                          Оцифровка чеков в WebP 1600px
+                        </div>
+                        <p className="mt-1 text-xs sm:text-sm font-light leading-relaxed text-white/75">
+                          Снимите чек на АЗС или заказ-наряд в автосервисе — алгоритм сжимает снимок
+                          без потери чёткости печатей и привязывает к расходу навсегда.
+                        </p>
                       </div>
-                      <p className="mt-1 text-xs sm:text-sm font-light leading-relaxed text-white/75">
-                        Учёт купленных фильтров, колодок и масел на полке. Иваныч напомнит об
-                        остатках и выгрузит выборочный список запчастей без цен в 1 клик.
-                      </p>
                     </div>
-                  </div>
 
-                  <div className="border border-white/12 bg-[#070E3B]/72 backdrop-blur-md p-5 flex items-start gap-4">
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center bg-emerald-400/15 text-emerald-300">
-                      <Disc className="h-5 w-5" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-base font-medium text-white">
-                        Сезонный учёт шин и протектора (мм)
+                    <div className="border border-white/12 bg-[#070E3B]/72 backdrop-blur-md p-5 flex items-start gap-4">
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center bg-sky-400/15 text-sky-300">
+                        <Boxes className="h-5 w-5" />
                       </div>
-                      <p className="mt-1 text-xs sm:text-sm font-light leading-relaxed text-white/75">
-                        Пробег летнего и зимнего комплектов, глубина протектора и место хранения
-                        колёс всегда под контролем.
-                      </p>
+                      <div className="min-w-0">
+                        <div className="text-base font-medium text-white">
+                          Гаражный склад без повторных покупок
+                        </div>
+                        <p className="mt-1 text-xs sm:text-sm font-light leading-relaxed text-white/75">
+                          Учёт купленных фильтров, колодок и масел на полке. Иваныч напомнит об
+                          остатках и выгрузит выборочный список запчастей без цен в 1 клик.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="border border-white/12 bg-[#070E3B]/72 backdrop-blur-md p-5 flex items-start gap-4">
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center bg-emerald-400/15 text-emerald-300">
+                        <Disc className="h-5 w-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-base font-medium text-white">
+                          Сезонный учёт шин и протектора (мм)
+                        </div>
+                        <p className="mt-1 text-xs sm:text-sm font-light leading-relaxed text-white/75">
+                          Пробег летнего и зимнего комплектов, глубина протектора и место хранения
+                          колёс всегда под контролем.
+                        </p>
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                <div className="pt-4">
-                  <div className="h-px w-full bg-white/18 mb-5" />
-                  <p className="text-sm sm:text-base xl:text-[18px] font-light leading-[1.48] text-white/85 max-w-2xl">
-                    Больше никаких выцветших чеков и случайно купленных дублей: вся техническая
-                    жизнь автомобиля синхронизирована в едином цифровом гараже.
-                  </p>
-                  <div className="mt-6 flex justify-end">
-                    <Link
-                      to={ctaTarget}
-                      className="inline-flex h-12 min-w-[200px] items-center justify-between gap-4 rounded-[3px] bg-white px-5 text-xs sm:text-sm font-medium text-[#060A3D] hover:bg-[#E1E1ED] transition-colors"
-                    >
-                      <span>Открыть склад</span>
-                      <ChevronRight className="h-4 w-4" />
-                    </Link>
+                  <div className="pt-4">
+                    <div className="h-px w-full bg-white/18 mb-5" />
+                    <p className="text-sm sm:text-base xl:text-[18px] font-light leading-[1.48] text-white/85 max-w-2xl">
+                      Больше никаких выцветших чеков и случайно купленных дублей: вся техническая
+                      жизнь автомобиля синхронизирована в едином цифровом гараже.
+                    </p>
+                    <div className="mt-6 flex justify-end">
+                      <Link
+                        to={ctaTarget}
+                        className="inline-flex h-12 min-w-[200px] items-center justify-between gap-4 rounded-[3px] bg-white px-5 text-xs sm:text-sm font-medium text-[#060A3D] hover:bg-[#E1E1ED] transition-colors"
+                      >
+                        <span>Открыть склад</span>
+                        <ChevronRight className="h-4 w-4" />
+                      </Link>
+                    </div>
                   </div>
                 </div>
               </article>
             </div>
 
-            {/* SLIDE 03: ЗАКАЗ-НАРЯДЫ И PDF-ПАСПОРТ (z-30 — wipes UP over Slide 02!) */}
+            {/* SLIDE 03: ЗАКАЗ-НАРЯДЫ И PDF-ПАСПОРТ (rolls like a wave right over pinned Slide 02) */}
             <div
               id="chapter-pdf"
               ref={(el) => {
                 stageRefs.current[4] = el
               }}
               data-stage="4"
-              className="relative z-30 lg:h-[135svh] w-full"
+              className="relative z-30 lg:-mt-[100svh] lg:h-[225svh] w-full"
             >
-              <article className="pointer-events-auto lg:sticky lg:top-0 lg:ml-auto lg:w-[50vw] lg:h-[100svh] rounded-none border-t border-white/12 lg:border-l bg-[#0E1E59]/54 backdrop-blur-2xl px-5 py-10 sm:px-8 sm:py-12 lg:px-10 xl:px-14 lg:py-10 flex flex-col justify-between shadow-[0_-24px_60px_rgba(3,6,34,0.45)]">
-                <div className="pt-2">
-                  <div className="font-mono text-[11px] uppercase tracking-widest text-[#FF5A36] mb-2 lg:hidden">
-                    03 / 04 · ДОКУМЕНТЫ PDF
+              <article className="pointer-events-auto relative lg:sticky lg:top-0 lg:ml-auto lg:w-[50vw] lg:h-[100svh] overflow-visible rounded-none border-t border-sky-300/35 lg:border-t-0 lg:border-l lg:border-l-white/14 bg-[#0D1B55]/88 backdrop-blur-2xl shadow-[0_-36px_100px_rgba(3,6,34,0.82)]">
+                <svg
+                  ref={(el) => {
+                    slideCrestRefs.current[1] = el
+                  }}
+                  aria-hidden="true"
+                  viewBox="0 0 1000 72"
+                  preserveAspectRatio="none"
+                  className="hidden lg:block pointer-events-none absolute -top-[70px] inset-x-0 h-[72px] w-full origin-bottom will-change-transform"
+                  style={{ transform: "scaleY(0)", opacity: 0 }}
+                >
+                  <path
+                    d="M0,72 C170,22 360,-4 580,34 C760,64 890,12 1000,72 L1000,72 L0,72 Z"
+                    fill="#0D1B55"
+                    fillOpacity="0.88"
+                  />
+                  <path
+                    d="M0,72 C170,22 360,-4 580,34 C760,64 890,12 1000,72"
+                    fill="none"
+                    stroke="rgba(125,211,252,0.55)"
+                    strokeWidth="2"
+                  />
+                </svg>
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-sky-400/14 via-white/[0.03] to-transparent"
+                />
+                <div
+                  ref={(el) => {
+                    slideContentRefs.current[2] = el
+                  }}
+                  className="relative h-full w-full overflow-hidden px-5 py-10 sm:px-8 sm:py-12 lg:px-10 xl:px-14 lg:py-10 flex flex-col justify-between will-change-transform"
+                >
+                  <div className="pt-2">
+                    <div className="font-mono text-[11px] uppercase tracking-widest text-[#FF5A36] mb-2 lg:hidden">
+                      03 / 04 · ДОКУМЕНТЫ PDF
+                    </div>
+                    <h2 className="text-3xl sm:text-4xl xl:text-[52px] font-light tracking-[-0.03em] leading-[1.06] text-white">
+                      Заказ-наряды PDF и сервисный паспорт
+                    </h2>
                   </div>
-                  <h2 className="text-3xl sm:text-4xl xl:text-[52px] font-light tracking-[-0.03em] leading-[1.06] text-white">
-                    Заказ-наряды PDF и сервисный паспорт
-                  </h2>
-                </div>
 
-                {/* Center Showcase: Crisp Document Mockup (echoing Madar white UI screenshots!) */}
-                <div className="my-6 lg:my-auto w-full max-w-[660px] mx-auto bg-white text-[#060A3D] p-6 sm:p-8 shadow-[0_28px_70px_rgba(2,5,24,0.55)]">
-                  <div className="flex items-center justify-between border-b border-slate-200 pb-4 gap-3">
-                    <div className="flex items-center gap-2.5">
-                      <BrandLogo className="h-7 w-7" />
-                      <span className="text-sm font-extrabold tracking-wider uppercase">
-                        AutoNotes
+                  <div className="my-6 lg:my-auto w-full max-w-[660px] mx-auto bg-white text-[#060A3D] p-6 sm:p-8 shadow-[0_28px_70px_rgba(2,5,24,0.55)]">
+                    <div className="flex items-center justify-between border-b border-slate-200 pb-4 gap-3">
+                      <div className="flex items-center gap-2.5">
+                        <BrandLogo className="h-7 w-7" />
+                        <span className="text-sm font-extrabold tracking-wider uppercase">
+                          AutoNotes
+                        </span>
+                      </div>
+                      <span className="font-mono text-xs uppercase tracking-wider text-slate-500">
+                        Заказ-наряд · PDF
                       </span>
                     </div>
-                    <span className="font-mono text-xs uppercase tracking-wider text-slate-500">
-                      Заказ-наряд · PDF
-                    </span>
+
+                    <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 p-3.5 text-xs">
+                      <div>
+                        <span className="text-slate-400 block text-[10px] uppercase">Автомобиль</span>
+                        <span className="font-semibold">BMW M5 / 320d G20</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block text-[10px] uppercase">VIN</span>
+                        <span className="font-mono font-semibold">WBA5V51090FH12345</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block text-[10px] uppercase">Пробег</span>
+                        <span className="font-mono font-semibold">112 450 км</span>
+                      </div>
+                    </div>
+
+                    <div className="mt-4 space-y-2.5 text-xs sm:text-sm">
+                      <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                        <span className="truncate pr-3">Фильтр масляный MAHLE Original</span>
+                        <span className="font-mono text-slate-500 shrink-0">OX 813/1D · 1 шт.</span>
+                      </div>
+                      <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                        <span className="truncate pr-3">Колодки тормозные передние Brembo</span>
+                        <span className="font-mono text-slate-500 shrink-0">P 06 106 · 1 шт.</span>
+                      </div>
+                      <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                        <span className="truncate pr-3">Масло моторное BMW TwinPower 5W-30</span>
+                        <span className="font-mono text-slate-500 shrink-0">83212465849 · 5 л</span>
+                      </div>
+                    </div>
+
+                    <div className="mt-5 flex flex-wrap items-center justify-between gap-3 pt-1">
+                      <div className="flex items-center gap-2.5 text-xs text-slate-500">
+                        <QrCode className="h-6 w-6 text-[#060A3D]" />
+                        <span>Фирменный QR-код · Выгрузка PDF / Excel / CSV / Текст</span>
+                      </div>
+                      <span className="inline-flex items-center gap-1.5 bg-emerald-50 px-2.5 py-1 font-mono text-[11px] font-semibold text-emerald-700">
+                        <FileText className="h-3.5 w-3.5" />
+                        Без цен
+                      </span>
+                    </div>
                   </div>
 
-                  <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 p-3.5 text-xs">
-                    <div>
-                      <span className="text-slate-400 block text-[10px] uppercase">Автомобиль</span>
-                      <span className="font-semibold">BMW M5 / 320d G20</span>
+                  <div className="pt-4">
+                    <div className="h-px w-full bg-white/18 mb-5" />
+                    <p className="text-sm sm:text-base xl:text-[18px] font-light leading-[1.48] text-white/85 max-w-2xl">
+                      Генерируйте заказ-наряды по одному визиту или сводно по всему ТО, отправляйте
+                      список запчастей без цен и повышайте ликвидность авто на 10–15% при продаже.
+                    </p>
+                    <div className="mt-6 flex justify-end">
+                      <Link
+                        to={ctaTarget}
+                        className="inline-flex h-12 min-w-[200px] items-center justify-between gap-4 rounded-[3px] bg-white px-5 text-xs sm:text-sm font-medium text-[#060A3D] hover:bg-[#E1E1ED] transition-colors"
+                      >
+                        <span>Создать PDF</span>
+                        <ChevronRight className="h-4 w-4" />
+                      </Link>
                     </div>
-                    <div>
-                      <span className="text-slate-400 block text-[10px] uppercase">VIN</span>
-                      <span className="font-mono font-semibold">WBA5V51090FH12345</span>
-                    </div>
-                    <div>
-                      <span className="text-slate-400 block text-[10px] uppercase">Пробег</span>
-                      <span className="font-mono font-semibold">112 450 км</span>
-                    </div>
-                  </div>
-
-                  <div className="mt-4 space-y-2.5 text-xs sm:text-sm">
-                    <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                      <span className="truncate pr-3">Фильтр масляный MAHLE Original</span>
-                      <span className="font-mono text-slate-500 shrink-0">OX 813/1D · 1 шт.</span>
-                    </div>
-                    <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                      <span className="truncate pr-3">Колодки тормозные передние Brembo</span>
-                      <span className="font-mono text-slate-500 shrink-0">P 06 106 · 1 шт.</span>
-                    </div>
-                    <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                      <span className="truncate pr-3">Масло моторное BMW TwinPower 5W-30</span>
-                      <span className="font-mono text-slate-500 shrink-0">83212465849 · 5 л</span>
-                    </div>
-                  </div>
-
-                  <div className="mt-5 flex flex-wrap items-center justify-between gap-3 pt-1">
-                    <div className="flex items-center gap-2.5 text-xs text-slate-500">
-                      <QrCode className="h-6 w-6 text-[#060A3D]" />
-                      <span>Фирменный QR-код · Выгрузка PDF / Excel / CSV / Текст</span>
-                    </div>
-                    <span className="inline-flex items-center gap-1.5 bg-emerald-50 px-2.5 py-1 font-mono text-[11px] font-semibold text-emerald-700">
-                      <FileText className="h-3.5 w-3.5" />
-                      Без цен
-                    </span>
-                  </div>
-                </div>
-
-                <div className="pt-4">
-                  <div className="h-px w-full bg-white/18 mb-5" />
-                  <p className="text-sm sm:text-base xl:text-[18px] font-light leading-[1.48] text-white/85 max-w-2xl">
-                    Генерируйте заказ-наряды по одному визиту или сводно по всему ТО, отправляйте
-                    список запчастей без цен и повышайте ликвидность авто на 10–15% при продаже.
-                  </p>
-                  <div className="mt-6 flex justify-end">
-                    <Link
-                      to={ctaTarget}
-                      className="inline-flex h-12 min-w-[200px] items-center justify-between gap-4 rounded-[3px] bg-white px-5 text-xs sm:text-sm font-medium text-[#060A3D] hover:bg-[#E1E1ED] transition-colors"
-                    >
-                      <span>Создать PDF</span>
-                      <ChevronRight className="h-4 w-4" />
-                    </Link>
                   </div>
                 </div>
               </article>
             </div>
 
-            {/* SLIDE 04: PWA-ПРИЛОЖЕНИЕ (z-40 — wipes UP over Slide 03 while BMW returns!) */}
+            {/* SLIDE 04: PWA-ПРИЛОЖЕНИЕ (rolls like a wave right over pinned Slide 03) */}
             <div
               id="chapter-pwa"
               ref={(el) => {
                 stageRefs.current[5] = el
               }}
               data-stage="5"
-              className="relative z-40 lg:h-[135svh] w-full"
+              className="relative z-40 lg:-mt-[100svh] lg:h-[125svh] w-full"
             >
-              <article className="pointer-events-auto lg:sticky lg:top-0 lg:ml-auto lg:w-[50vw] lg:h-[100svh] rounded-none border-t border-white/12 lg:border-l bg-[#0D1C56]/54 backdrop-blur-2xl px-5 py-10 sm:px-8 sm:py-12 lg:px-10 xl:px-14 lg:py-10 flex flex-col justify-between shadow-[0_-24px_60px_rgba(3,6,34,0.45)]">
-                <div className="pt-2">
-                  <div className="font-mono text-[11px] uppercase tracking-widest text-emerald-300 mb-2 lg:hidden">
-                    04 / 04 · МОБИЛЬНОЕ PWA
-                  </div>
-                  <h2 className="text-3xl sm:text-4xl xl:text-[52px] font-light tracking-[-0.03em] leading-[1.06] text-white">
-                    PWA-приложение за один клик
-                  </h2>
-                </div>
-
-                <div className="my-6 lg:my-auto w-full max-w-[660px] mx-auto grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="border border-white/12 bg-[#070E3B]/72 backdrop-blur-md p-6">
-                    <Smartphone className="h-6 w-6 text-[#FF5A36]" />
-                    <div className="mt-4 text-lg font-normal text-white">
-                      Без App Store и Google Play
+              <article className="pointer-events-auto relative lg:sticky lg:top-0 lg:ml-auto lg:w-[50vw] lg:h-[100svh] overflow-visible rounded-none border-t border-sky-300/35 lg:border-t-0 lg:border-l lg:border-l-white/14 bg-[#0C1950]/90 backdrop-blur-2xl shadow-[0_-36px_100px_rgba(3,6,34,0.84)]">
+                <svg
+                  ref={(el) => {
+                    slideCrestRefs.current[2] = el
+                  }}
+                  aria-hidden="true"
+                  viewBox="0 0 1000 72"
+                  preserveAspectRatio="none"
+                  className="hidden lg:block pointer-events-none absolute -top-[70px] inset-x-0 h-[72px] w-full origin-bottom will-change-transform"
+                  style={{ transform: "scaleY(0)", opacity: 0 }}
+                >
+                  <path
+                    d="M0,72 C220,8 460,58 700,14 C850,-6 940,30 1000,72 L1000,72 L0,72 Z"
+                    fill="#0C1950"
+                    fillOpacity="0.9"
+                  />
+                  <path
+                    d="M0,72 C220,8 460,58 700,14 C850,-6 940,30 1000,72"
+                    fill="none"
+                    stroke="rgba(125,211,252,0.55)"
+                    strokeWidth="2"
+                  />
+                </svg>
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-sky-400/14 via-white/[0.03] to-transparent"
+                />
+                <div className="relative h-full w-full overflow-hidden px-5 py-10 sm:px-8 sm:py-12 lg:px-10 xl:px-14 lg:py-10 flex flex-col justify-between">
+                  <div className="pt-2">
+                    <div className="font-mono text-[11px] uppercase tracking-widest text-emerald-300 mb-2 lg:hidden">
+                      04 / 04 · МОБИЛЬНОЕ PWA
                     </div>
-                    <p className="mt-2 text-xs sm:text-sm font-light leading-relaxed text-white/75">
-                      Добавьте ярлык AutoNotes на экран iPhone или Android прямо из Safari или
-                      Chrome за 3 секунды.
-                    </p>
+                    <h2 className="text-3xl sm:text-4xl xl:text-[52px] font-light tracking-[-0.03em] leading-[1.06] text-white">
+                      PWA-приложение за один клик
+                    </h2>
                   </div>
-                  <div className="border border-white/12 bg-[#070E3B]/72 backdrop-blur-md p-6">
-                    <WifiOff className="h-6 w-6 text-sky-300" />
-                    <div className="mt-4 text-lg font-normal text-white">
-                      Мгновенный запуск и офлайн
-                    </div>
-                    <p className="mt-2 text-xs sm:text-sm font-light leading-relaxed text-white/75">
-                      Вносите заправки, проверяйте одометр и открывайте склад запчастей даже на
-                      трассе без стабильной связи.
-                    </p>
-                  </div>
-                </div>
 
-                <div className="pt-4">
-                  <div className="h-px w-full bg-white/18 mb-5" />
-                  <p className="text-sm sm:text-base xl:text-[18px] font-light leading-[1.48] text-white/85 max-w-2xl">
-                    Базовый функционал — учёт расходов, одометр, AI-механик Иваныч, гаражный склад и
-                    заказ-наряды PDF — предоставляется бесплатно.
-                  </p>
-                  <div className="mt-6 flex justify-end">
-                    <Link
-                      to={ctaTarget}
-                      className="inline-flex h-12 min-w-[200px] items-center justify-between gap-4 rounded-[3px] bg-[#FF5A36] px-5 text-xs sm:text-sm font-medium text-white hover:bg-[#FB441A] transition-colors"
-                    >
-                      <span>Открыть гараж</span>
-                      <ChevronRight className="h-4 w-4" />
-                    </Link>
+                  <div className="my-6 lg:my-auto w-full max-w-[660px] mx-auto grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="border border-white/12 bg-[#070E3B]/72 backdrop-blur-md p-6">
+                      <Smartphone className="h-6 w-6 text-[#FF5A36]" />
+                      <div className="mt-4 text-lg font-normal text-white">
+                        Без App Store и Google Play
+                      </div>
+                      <p className="mt-2 text-xs sm:text-sm font-light leading-relaxed text-white/75">
+                        Добавьте ярлык AutoNotes на экран iPhone или Android прямо из Safari или
+                        Chrome за 3 секунды.
+                      </p>
+                    </div>
+                    <div className="border border-white/12 bg-[#070E3B]/72 backdrop-blur-md p-6">
+                      <WifiOff className="h-6 w-6 text-sky-300" />
+                      <div className="mt-4 text-lg font-normal text-white">
+                        Мгновенный запуск и офлайн
+                      </div>
+                      <p className="mt-2 text-xs sm:text-sm font-light leading-relaxed text-white/75">
+                        Вносите заправки, проверяйте одометр и открывайте склад запчастей даже на
+                        трассе без стабильной связи.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="pt-4">
+                    <div className="h-px w-full bg-white/18 mb-5" />
+                    <p className="text-sm sm:text-base xl:text-[18px] font-light leading-[1.48] text-white/85 max-w-2xl">
+                      Базовый функционал — учёт расходов, одометр, AI-механик Иваныч, гаражный склад
+                      и заказ-наряды PDF — предоставляется бесплатно.
+                    </p>
+                    <div className="mt-6 flex justify-end">
+                      <Link
+                        to={ctaTarget}
+                        className="inline-flex h-12 min-w-[200px] items-center justify-between gap-4 rounded-[3px] bg-[#FF5A36] px-5 text-xs sm:text-sm font-medium text-white hover:bg-[#FB441A] transition-colors"
+                      >
+                        <span>Открыть гараж</span>
+                        <ChevronRight className="h-4 w-4" />
+                      </Link>
+                    </div>
                   </div>
                 </div>
               </article>
@@ -542,17 +699,16 @@ export function LandingTestPage() {
       </section>
 
       {/* ================================================================= */}
-      {/* 02 / WIDE LIGHT SWISS SECTION: 100+ МАРОК (EXACT REF #6!)         */}
+      {/* 02 / EDGE-TO-EDGE INFINITE MARQUEE BRANDS WITH REAL SVG LOGOS     */}
       {/* ================================================================= */}
       <section
         id="brands"
         ref={(el) => {
           lightSectionRefs.current[0] = el
         }}
-        className="scroll-mt-16 bg-white text-[#172E64] py-20 sm:py-28 xl:py-36"
+        className="scroll-mt-24 bg-white text-[#172E64] py-20 sm:py-28 xl:py-36 overflow-hidden"
       >
         <div className="w-full px-5 sm:px-8 lg:px-10 xl:px-12">
-          {/* Huge right-center Swiss heading (Exact Ref #6 proportions) */}
           <div className="grid grid-cols-1 lg:grid-cols-12 items-end gap-8">
             <div className="lg:col-span-5">
               <div className="font-mono text-xs uppercase tracking-[0.16em] text-[#FF5A36]">
@@ -571,40 +727,15 @@ export function LandingTestPage() {
               </h2>
             </div>
           </div>
+        </div>
 
-          <div className="mt-12 flex items-center justify-between gap-4">
-            <span className="font-mono text-xs uppercase tracking-widest text-[#172E64]/45">
-              Европа · Корея · Япония · Китай
-            </span>
-            <div className="hidden sm:flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => scrollBrands(-1)}
-                aria-label="Прокрутить марки влево"
-                className="flex h-11 w-11 items-center justify-center rounded-[3px] border border-[#172E64]/12 bg-[#F4F5FA] text-[#172E64] hover:bg-[#E4E7F2] transition-colors"
-              >
-                <ChevronLeft className="h-5 w-5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => scrollBrands(1)}
-                aria-label="Прокрутить марки вправо"
-                className="flex h-11 w-11 items-center justify-center rounded-[3px] border border-[#172E64]/12 bg-[#F4F5FA] text-[#172E64] hover:bg-[#E4E7F2] transition-colors"
-              >
-                <ChevronRight className="h-5 w-5" />
-              </button>
-            </div>
-          </div>
-
-          {/* Wide large sharp-cornered cards (Exact Ref #6 scale!) */}
-          <div
-            ref={brandsStripRef}
-            className="mt-6 flex gap-5 overflow-x-auto pb-4 no-scrollbar snap-x snap-mandatory"
-          >
-            {BRAND_CARDS.map((item) => (
+        {/* Full-bleed edge-to-edge infinite marquee (1 brand per card, real SVG logos, pauses on hover) */}
+        <div className="mt-14 sm:mt-16 w-full overflow-hidden">
+          <div className="animate-marquee-brands flex gap-5 pr-5">
+            {[...BRAND_CARDS, ...BRAND_CARDS].map((item, idx) => (
               <div
-                key={item.brand}
-                className="snap-start shrink-0 w-[300px] sm:w-[380px] xl:w-[440px] rounded-none bg-[#F4F5FA] p-7 sm:p-9 flex flex-col justify-between min-h-[320px] sm:min-h-[400px] xl:min-h-[450px] transition-colors hover:bg-[#ECEEF6]"
+                key={`${item.brand}-${idx}`}
+                className="shrink-0 w-[290px] sm:w-[370px] xl:w-[430px] rounded-none bg-[#F4F5FA] p-7 sm:p-9 flex flex-col justify-between min-h-[320px] sm:min-h-[390px] xl:min-h-[440px] transition-colors hover:bg-[#ECEEF6]"
               >
                 <div>
                   <div className="text-base font-medium text-[#172E64]">{item.brand}</div>
@@ -612,10 +743,14 @@ export function LandingTestPage() {
                   <div className="mt-6 h-px w-full bg-[#172E64]/12" />
                 </div>
 
-                <div className="my-8 flex items-center justify-center">
-                  <span className="font-mono text-5xl sm:text-6xl xl:text-7xl font-semibold tracking-[-0.04em] text-[#172E64]">
-                    {item.monogram}
-                  </span>
+                <div className="my-8 flex items-center justify-center h-24 sm:h-28">
+                  <img
+                    src={item.logo}
+                    alt={item.brand}
+                    loading="eager"
+                    decoding="async"
+                    className="max-h-20 sm:max-h-24 max-w-[150px] sm:max-w-[180px] w-auto h-auto object-contain"
+                  />
                 </div>
 
                 <div className="text-xs sm:text-sm font-mono text-[#172E64]/60 leading-snug">
@@ -628,24 +763,30 @@ export function LandingTestPage() {
       </section>
 
       {/* ================================================================= */}
-      {/* 03 / FULL-BLEED HD PHOTO: КЛЮЧЕВЫЕ ЦИФРЫ (EXACT REF #7!)          */}
+      {/* 03 / FULL-BLEED HD PHOTO WITH PARALLAX: КЛЮЧЕВЫЕ ЦИФРЫ            */}
       {/* ================================================================= */}
       <section
         id="figures"
-        className="scroll-mt-16 relative overflow-hidden bg-[#0E3A7A] text-white py-16 sm:py-24 xl:py-28"
+        ref={(el) => {
+          parallaxSectionRefs.current[0] = el
+        }}
+        className="scroll-mt-24 relative overflow-hidden bg-[#0E3A7A] text-white py-16 sm:py-24 xl:py-28"
       >
         <picture>
           <source media="(max-width: 767px)" srcSet="/landing/key-figures-bg-sm.webp" />
           <img
+            ref={(el) => {
+              parallaxImgRefs.current[0] = el
+            }}
             src="/landing/key-figures-bg.webp"
             alt=""
             aria-hidden="true"
             loading="lazy"
             decoding="async"
-            className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover will-change-transform"
+            style={{ transform: "scale(1.16)" }}
           />
         </picture>
-        {/* Subtle depth tint so giant white headline pops clearly over sky & glass */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#06183D]/35 via-transparent to-[#06183D]/45"
@@ -660,7 +801,6 @@ export function LandingTestPage() {
             </h2>
           </div>
 
-          {/* 3 HUGE asymmetric sharp frosted cards (Exact Ref #7 scale & blur!) */}
           <div className="mt-16 grid grid-cols-1 md:grid-cols-12 gap-4 xl:gap-5">
             {KEY_FIGURES.map((fig) => {
               const cardStyle =
@@ -673,9 +813,9 @@ export function LandingTestPage() {
               return (
                 <div
                   key={fig.value}
-                  className={`${fig.spanClass} ${cardStyle} rounded-[3px] p-7 sm:p-9 xl:p-11 flex flex-col justify-between min-h-[260px] sm:min-h-[360px] xl:min-h-[430px]`}
+                  className={`${fig.spanClass} ${cardStyle} overflow-hidden rounded-[3px] p-7 sm:p-8 lg:p-9 xl:p-11 flex flex-col justify-between min-h-[260px] sm:min-h-[360px] xl:min-h-[430px]`}
                 >
-                  <div className="font-light tracking-[-0.04em] leading-none text-6xl sm:text-7xl xl:text-[96px]">
+                  <div className="font-light tracking-[-0.04em] leading-none whitespace-nowrap text-5xl sm:text-6xl lg:text-[62px] xl:text-[72px] 2xl:text-[96px]">
                     {fig.value}
                   </div>
                   <div className="mt-10 pt-5 border-t border-white/25 text-xs sm:text-sm xl:text-base font-normal text-white/95 text-right">
@@ -689,41 +829,44 @@ export function LandingTestPage() {
       </section>
 
       {/* ================================================================= */}
-      {/* 04 / FULL-BLEED HD PHOTO: РЕАЛЬНЫЕ КЕЙСЫ (EXACT REF #8!)          */}
+      {/* 04 / FULL-BLEED HD PHOTO WITH PARALLAX: РЕАЛЬНЫЕ КЕЙСЫ            */}
       {/* ================================================================= */}
       <section
         id="cases"
-        className="scroll-mt-16 relative overflow-hidden bg-[#262B36] text-white min-h-[85svh] lg:min-h-[100svh] flex flex-col justify-between"
+        ref={(el) => {
+          parallaxSectionRefs.current[1] = el
+        }}
+        className="scroll-mt-24 relative overflow-hidden bg-[#262B36] text-white min-h-[85svh] lg:min-h-[100svh] flex flex-col justify-between"
       >
         <picture>
           <source media="(max-width: 767px)" srcSet="/landing/case-study-bg-sm.webp" />
           <img
+            ref={(el) => {
+              parallaxImgRefs.current[1] = el
+            }}
             src="/landing/case-study-bg.webp"
             alt=""
             aria-hidden="true"
             loading="lazy"
             decoding="async"
-            className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover will-change-transform"
+            style={{ transform: "scale(1.16)" }}
           />
         </picture>
-        {/* Subtle left-top scrim so giant white Case Studies headline reads crisply */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#060A3D]/60 via-[#060A3D]/20 to-[#060A3D]/45"
         />
 
         <div className="relative z-10 w-full px-5 pt-20 pb-8 sm:px-8 lg:px-10 xl:px-12 flex-1 flex flex-col justify-between">
-          {/* Top-left massive white title (Exact Ref #8!) */}
           <h2 className="font-light tracking-[-0.04em] leading-[0.94] text-[52px] sm:text-[84px] xl:text-[124px] text-white">
             Реальные
             <br />
             кейсы
           </h2>
 
-          {/* Right-bottom HUGE sharp frosted gray-glass overlay card (Exact Ref #8!) */}
           <div className="mt-12 lg:mt-0 lg:ml-auto w-full lg:w-[50vw] rounded-none bg-[#2D3342]/74 backdrop-blur-2xl p-6 sm:p-10 xl:p-14 flex flex-col justify-between min-h-[480px] xl:min-h-[580px]">
             <div>
-              {/* Case Switcher + Savings */}
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap gap-1.5">
                   {CASE_PROJECTS.map((proj, idx) => (
@@ -746,7 +889,6 @@ export function LandingTestPage() {
                 </span>
               </div>
 
-              {/* Giant light-weight Case Headline */}
               <div className="mt-7">
                 <div className="font-mono text-xs uppercase tracking-wider text-sky-300">
                   {activeCase.car} · {activeCase.tag}
@@ -758,7 +900,6 @@ export function LandingTestPage() {
 
               <div className="my-7 h-px w-full bg-white/25" />
 
-              {/* Dialog + Metrics */}
               <div className="space-y-3.5 text-sm sm:text-base xl:text-[18px] font-light leading-relaxed">
                 <p className="text-white/75">
                   <span className="font-medium text-white">Владелец:</span> «{activeCase.dialog.user}»
@@ -807,7 +948,7 @@ export function LandingTestPage() {
       </section>
 
       {/* ================================================================= */}
-      {/* 05 / WIDE LIGHT SWISS EDITORIAL: БАТТЛ + FAQ                      */}
+      {/* 05 / WIDE LIGHT SWISS EDITORIAL: БАТТЛ + SMOOTH FAQ               */}
       {/* ================================================================= */}
       <section
         id="battle"
@@ -918,6 +1059,7 @@ export function LandingTestPage() {
             </div>
           </div>
 
+          {/* Smooth Grid-Rows FAQ Accordion (no instant snap, upright square button!) */}
           <div
             id="faq"
             className="scroll-mt-24 mt-28 sm:mt-36 pt-20 border-t border-[#172E64]/12 grid grid-cols-1 lg:grid-cols-12 gap-10 xl:gap-14"
@@ -960,19 +1102,31 @@ export function LandingTestPage() {
                         </span>
                       </span>
                       <span
-                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-[3px] border border-[#172E64]/20 text-[#172E64] transition-transform duration-200 ${
-                          isOpen ? "rotate-45 bg-[#172E64] text-white" : "bg-transparent"
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-[3px] border transition-colors duration-300 ${
+                          isOpen
+                            ? "border-[#172E64] bg-[#172E64] text-white"
+                            : "border-[#172E64]/20 bg-transparent text-[#172E64] group-hover:border-[#172E64]/50"
                         }`}
                       >
-                        <Plus className="h-4 w-4" />
+                        <Plus
+                          className={`h-4 w-4 transition-transform duration-300 ease-out ${
+                            isOpen ? "rotate-45" : "rotate-0"
+                          }`}
+                        />
                       </span>
                     </button>
 
-                    {isOpen && (
-                      <div className="pb-7 pl-9 sm:pl-12 pr-4 text-sm sm:text-base xl:text-lg font-light leading-relaxed text-[#172E64]/80">
-                        {item.a}
+                    <div
+                      className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none ${
+                        isOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+                      }`}
+                    >
+                      <div className="overflow-hidden">
+                        <div className="pb-7 pl-9 sm:pl-12 pr-4 text-sm sm:text-base xl:text-lg font-light leading-relaxed text-[#172E64]/80">
+                          {item.a}
+                        </div>
                       </div>
-                    )}
+                    </div>
                   </div>
                 )
               })}
@@ -982,23 +1136,32 @@ export function LandingTestPage() {
       </section>
 
       {/* ================================================================= */}
-      {/* 06 / FULL-BLEED HD FOOTER: EXACT MADAR 2-CARD PORTAL (REF #10!)   */}
+      {/* 06 / FULL-BLEED HD FOOTER WITH PARALLAX (EXACT MADAR 2-CARD)      */}
       {/* ================================================================= */}
-      <footer id="contacts" className="relative overflow-hidden bg-[#04112E] text-white">
+      <footer
+        id="contacts"
+        ref={(el) => {
+          parallaxSectionRefs.current[2] = el
+        }}
+        className="relative overflow-hidden bg-[#04112E] text-white"
+      >
         <picture>
           <source media="(max-width: 767px)" srcSet="/landing/footer-bg-sm.webp" />
           <img
+            ref={(el) => {
+              parallaxImgRefs.current[2] = el
+            }}
             src="/landing/footer-bg.webp"
             alt=""
             aria-hidden="true"
             loading="lazy"
             decoding="async"
-            className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover will-change-transform"
+            style={{ transform: "scale(1.16)" }}
           />
         </picture>
 
         <div className="relative z-10 w-full px-5 py-8 sm:px-8 sm:py-10 lg:px-10 xl:px-12 xl:py-12">
-          {/* Two MASSIVE ultra-clean frosted glass portal cards (EXACT Ref #10: title top-left + square > bottom-right, NO extra clutter, NO my.auto-notes.ru!) */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 xl:gap-5">
             <Link
               to={ctaTarget}
@@ -1029,10 +1192,8 @@ export function LandingTestPage() {
             </Link>
           </div>
 
-          {/* Crisp full-width hairline */}
           <div className="my-10 sm:my-14 h-px w-full bg-white/18" />
 
-          {/* Exact Ref #10 Bottom Bar: Left 2 buttons, Center vertical nav stack, Right subtle support/brand */}
           <div className="grid grid-cols-1 md:grid-cols-12 gap-8 pb-8 items-start">
             <div className="md:col-span-5 flex flex-wrap items-center gap-3">
               <Link

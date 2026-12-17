@@ -217,7 +217,15 @@ body {
   animation: marquee 35s linear infinite;
 }
 
-.animate-marquee:hover {
+.animate-marquee-brands {
+  display: flex;
+  width: max-content;
+  animation: marquee 58s linear infinite;
+  will-change: transform;
+}
+
+.animate-marquee:hover,
+.animate-marquee-brands:hover {
   animation-play-state: paused;
 }
 
@@ -229,7 +237,8 @@ body {
   html {
     scroll-behavior: auto;
   }
-  .animate-marquee {
+  .animate-marquee,
+  .animate-marquee-brands {
     animation: none;
   }
 }
